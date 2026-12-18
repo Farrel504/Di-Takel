@@ -1,0 +1,14 @@
+# Rename to CODEOWNERS only after replacing placeholders with real authorized GitHub handles.
+# /src/DiTakel.Api/Modules/Catalog/ @ANDRY_HANDLE
+# /src/DiTakel.Api/Modules/Ordering/ @ANDRY_HANDLE
+# /src/DiTakel.Api/Modules/Sales/ @DICKY_HANDLE
+# /src/DiTakel.Api/Modules/Fulfillment/ @FARREL_HANDLE
+# /src/DiTakel.Api/Modules/Tracking/ @FARREL_HANDLE
+# /src/DiTakel.Web/Areas/Dealer/ @ANDRY_HANDLE
+# /src/DiTakel.Web/Areas/Sales/ @DICKY_HANDLE
+# /src/DiTakel.Web/Areas/Warehouse/ @FARREL_HANDLE
+# /contracts/ @FOUNDATION_HANDLE
+# /database/ @DBA_HANDLE
+# /security/ @AGUNG_HANDLE
+# /.github/ @SURYA_HANDLE
+# /brd/ @NANANG_HANDLE

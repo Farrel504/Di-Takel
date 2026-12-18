@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - DiTakel</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" asp-controller="Home" asp-action="Index">DiTakel</a>
+        <span class="environment">Training lokal</span>
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <form asp-controller="Auth" asp-action="Logout" method="post" class="logout-form">
+                <button class="button button-secondary" type="submit">Keluar</button>
+            </form>
+        }
+    </header>
+    <div class="shell">
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <aside class="sidebar" aria-label="Navigasi utama">
+                <p class="nav-heading">Menu</p>
+                <a asp-controller="Home" asp-action="Index" aria-current="page">Ringkasan</a>
+                @if (User.IsInRole("DEALER"))
+                {
+                    <span class="nav-disabled" aria-disabled="true">Katalog <small>Belum tersedia</small></span>
+                    <span class="nav-disabled" aria-disabled="true">Pesanan Saya <small>Belum tersedia</small></span>
+                }
+                @if (User.IsInRole("SALES_ADMIN"))
+                {
+                    <span class="nav-disabled" aria-disabled="true">Pesanan Masuk <small>Belum tersedia</small></span>
+                    <span class="nav-disabled" aria-disabled="true">Semua Pesanan <small>Belum tersedia</small></span>
+                }
+                @if (User.IsInRole("WAREHOUSE"))
+                {
+                    <span class="nav-disabled" aria-disabled="true">Antrean Gudang <small>Belum tersedia</small></span>
+                    <span class="nav-disabled" aria-disabled="true">Pengiriman <small>Belum tersedia</small></span>
+                }
+            </aside>
+        }
+        <main id="main-content" class="content" tabindex="-1">
+            @RenderBody()
+        </main>
+    </div>
+    <footer>DiTakel · Foundation F0 · Sistem latihan lokal</footer>
+</body>
+</html>

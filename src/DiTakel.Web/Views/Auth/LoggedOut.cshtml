@@ -1,0 +1,8 @@
+@model bool
+@{ ViewData["Title"] = "Keluar"; }
+<section class="auth-panel">
+    <h1>Sesi browser dihapus</h1>
+    @if (Model) { <p role="status">Sesi API berhasil dicabut.</p> }
+    else { <p role="alert">Sesi lokal dihapus, tetapi pencabutan API belum dikonfirmasi. Sesi API tetap dibatasi masa berlakunya.</p> }
+    <a class="button" asp-controller="Auth" asp-action="Login">Kembali ke masuk</a>
+</section>

@@ -1,0 +1,31 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace DiTakel.Contracts.V1.Common;
+
+public sealed record Product(long ProductId, string ProductCode, string ProductName, string Unit, string? Description);
+public sealed record CreateOrder(
+    [property: NonEmptyGuid] Guid ClientRequestId,
+    [property: Required, MinLength(1), MaxLength(20)] IReadOnlyList<CreateOrderItem> Items);
+public sealed record CreateOrderItem(
+    [property: Range(1, long.MaxValue)] long ProductId,
+    [property: Range(1, 999)] int Qty);
+public sealed record OrderCreated(long OrderId, string OrderNo, string Status, int TotalQty, DateTimeOffset CreatedUtc);
+public sealed record OrderSummary(long OrderId, string OrderNo, string Status, int TotalQty, DateTimeOffset CreatedUtc, DateTimeOffset UpdatedUtc, string RowVersion);
+public sealed record OrderItem(long ProductId, string ProductCode, string ProductName, string Unit, int Qty);
+public sealed record History(string? FromStatus, string ToStatus, DateTimeOffset ChangedUtc, string? Note);
+public sealed record Shipment(string TrackingNo, DateTimeOffset ShippedUtc, DateTimeOffset? DeliveredUtc);
+public sealed record Tracking(long OrderId, string OrderNo, string Status, Shipment? Shipment, IReadOnlyList<History> History);
+public sealed record OrderDetail(long OrderId, string OrderNo, string Status, int TotalQty, DateTimeOffset CreatedUtc, DateTimeOffset UpdatedUtc,
+    string RowVersion, string DealerCode, string DealerName, string ShippingAddress, IReadOnlyList<OrderItem> Items, Tracking? Tracking);
+public sealed record Command([Required, RegularExpression("^[A-Za-z0-9+/]{11}=$")] string RowVersion);
+public sealed record Reject([Required, RegularExpression("^[A-Za-z0-9+/]{11}=$")] string RowVersion, [Required, MinLength(5), MaxLength(300)] string Reason);
+public sealed record Ship([Required, RegularExpression("^[A-Za-z0-9+/]{11}=$")] string RowVersion, [Required, RegularExpression("^SIM-[A-Z0-9]{6,20}$")] string TrackingNo);
+public sealed record StatusCount(string Status, int Count);
+public sealed record Dashboard(string Role, IReadOnlyList<StatusCount> Counts, IReadOnlyList<OrderSummary> RecentOrders);
+public sealed record ProductPage(IReadOnlyList<Product> Items, int Page, int PageSize, long TotalCount);
+public sealed record OrderPage(IReadOnlyList<OrderSummary> Items, int Page, int PageSize, long TotalCount);
+
+public sealed class NonEmptyGuidAttribute : ValidationAttribute
+{
+    public override bool IsValid(object? value) => value is Guid id && id != Guid.Empty;
+}

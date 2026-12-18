@@ -1,0 +1,12 @@
+@model Actor
+@{ ViewData["Title"] = "Ringkasan"; }
+<header class="page-heading">
+    <p class="eyebrow">Ruang kerja</p>
+    <h1>Selamat datang, @Model.DisplayName</h1>
+    <p class="muted">Peran aktif: <strong>@Model.Role</strong></p>
+</header>
+<section class="card" aria-labelledby="foundation-title">
+    <h2 id="foundation-title">Foundation F0</h2>
+    <p>Shell navigasi dan autentikasi tersedia. Modul transaksi belum dimulai dan belum menyediakan data operasional.</p>
+    <span class="status-pill">Modul bisnis · Belum tersedia</span>
+</section>

@@ -1,0 +1,16 @@
+# AGENTS.md | DiTakel
+## Mandat dan batas fase
+Bangun foundation F0 dahulu, bukan seluruh MVP. Baca BRD.md, PRD.md, TASKS.md, PROGRESS.md, docs/10-FOUNDATION-GATE.md. Implementasi transaksi hanya setelah persetujuan F0 dicatat oleh manusia. Pada fase berikut baca BRD role, workstream anggota dan security requirements terkait. Baca skill lokal yang relevan jika tersedia, hormati aturan scoped AGENTS.md. Tidak perlu membaca seluruh repo setiap sesi.
+
+## Arsitektur wajib
+- .NET 10, SQL Server, EF Core 10, ASP.NET Core Web API (DiTakel.Api) dan ASP.NET Core MVC Razor (DiTakel.Web) terpisah, satu repo. Domain/Application/Infrastructure hanya backend; DiTakel.Contracts DTO/enum tanpa EF/domain dependency. Web hanya refer Contracts, typed HttpClient; tidak pernah mengakses DB. API adalah otoritas business rules dan authorization. Tidak ada SPA, microservice, public gateway.
+- Feature folders/Areas sesuai docs/01. Tidak mengubah contract OpenAPI, route, DTO, schema bersama tanpa PR review. Jangan scaffold duplikat solution. Gunakan DTO eksplisit, parameterisasi, async, cancellation, transaction, rowversion, allowlist.
+- Browser hanya ke Web HTTPS loopback; Web -> API HTTPS loopback dengan BFF key external + opaque user bearer server-side. API tidak menerima browser cookie dan tidak mengaktifkan CORS. API validasi role/ownership dari session DB pada tiap protected request. Web tidak percaya header/claim dari client. Antiforgery pada semua unsafe MVC action termasuk OTP/logout. Cookie secure/HttpOnly/SameSite, no-store, CSP. Tidak ada token di HTML/JS/localStorage/URL/log. OTP hanya sekali dalam response Web pada browser peminta, tidak dipersist raw. Jangan tampilkan token API dalam view/error/evidence.
+- OTP CSPRNG enam digit, TTL 120s, HMAC secret di luar repo, persisted atomic throttling, one-time consume, browser binding. Development + explicit enable + loopback + HTTPS + host allowlist di kedua host; default off; fail startup bila sim aktif non-dev. Tidak ada bypass login atau SMS nyata. Lihat docs/01, SEC-01..06 dan SEC-21..24.
+- Tidak ada DDL/seed/migration otomatis pada database pengguna. Buat versioned SQL scripts dan mapping, DBA review/execute manual. Test SQL hanya disposable DB yang diizinkan. Runtime principal least privilege. Dilarang secrets/real data di git, scan artifacts atau logs. Jangan disable validation/HTTPS/test agar build lolos.
+
+## Kerja tim
+Periksa git status, branch, dotnet --info dan existing files. Jangan menimpa pekerjaan anggota lain. Branch sesuai docs/08; jangan commit/push/merge tanpa otorisasi. Perubahan shared Program.cs, DI, Contracts, SQL, CI harus koordinasi maintainer. Tugas paralel menggunakan per-module feature folders. F0 auth dan shared code hanya owner yang ditunjuk, tidak diimplementasi tiga kali.
+
+## Siklus
+Pilih ID task, baca file relevan, buat perubahan kecil, test positif/negatif, jalankan build/test/scan yang tersedia; catat command, exit code, UTC, commit dan bukti tersanitasi. Jika tool/DB belum ada, tulis BLOCKED/NOT RUN; jangan mengarang PASS. Update PROGRESS per sesi. Jangan stop pada planning jika task F0 dapat diimplementasi; stop pada gate F0 dan laporkan approval yang dibutuhkan. Jangan menambah fitur F1 sebelum gate. Efisiensi: output ringkas, cari simbol, baca targeted files, jangan cetak secrets/seluruh log.

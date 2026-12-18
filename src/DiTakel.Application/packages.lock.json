@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "ditakel.contracts": {
+        "type": "Project"
+      },
+      "ditakel.domain": {
+        "type": "Project"
+      }
+    }
+  }
+}

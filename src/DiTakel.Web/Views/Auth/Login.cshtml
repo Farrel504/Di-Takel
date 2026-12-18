@@ -1,0 +1,35 @@
+@model LoginViewModel
+@{ ViewData["Title"] = "Masuk"; }
+<section class="auth-panel" aria-labelledby="page-title">
+    <p class="eyebrow">Foundation F0</p>
+    <h1 id="page-title">Masuk ke DiTakel</h1>
+    <p class="muted">Autentikasi OTP simulasi hanya untuk latihan lokal.</p>
+    @if (!string.IsNullOrWhiteSpace(Model.Message)) { <p class="notice" role="status">@Model.Message</p> }
+    @if (!string.IsNullOrWhiteSpace(Model.SimulationOtp))
+    {
+        <div class="otp-display" aria-label="Kode simulasi untuk browser ini">
+            <span>Kode simulasi (sekali tampil)</span>
+            <strong>@Model.SimulationOtp</strong>
+            <span>Jangan bagikan kode ini.</span>
+        </div>
+        <form asp-controller="Auth" asp-action="Verify" method="post" class="stack">
+            <input type="hidden" asp-for="ChallengeId" />
+            <label asp-for="Code">Kode OTP</label>
+            <input asp-for="Code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" pattern="[0-9]{6}" required />
+            <button class="button" type="submit">Verifikasi</button>
+        </form>
+        <form asp-controller="Auth" asp-action="RequestOtp" method="post" class="resend-form">
+            <input type="hidden" asp-for="Phone" />
+            <button class="text-button" type="submit">Minta kode baru</button>
+        </form>
+    }
+    else if (ViewData["SimulationEnabled"] is true)
+    {
+        <form asp-controller="Auth" asp-action="RequestOtp" method="post" class="stack">
+            <label asp-for="Phone">Nomor telepon</label>
+            <input asp-for="Phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+6281234567890" required maxlength="16" />
+            <button class="button" type="submit">Kirim kode simulasi</button>
+        </form>
+    }
+    <p class="fine-print">OTP latihan bukan bukti kepemilikan nomor telepon dan tidak mengirim SMS.</p>
+</section>
