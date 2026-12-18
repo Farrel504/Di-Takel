@@ -38,7 +38,7 @@
 .wh td{padding:10px;border-bottom:1px solid var(--wh-line);vertical-align:top}
 .wh tbody tr:hover{background:var(--wh-soft)}
 .wh .num{text-align:right;white-space:nowrap}
-.wh-rowlink{font-weight:700;text-decoration:none}
+.wh-rowlink{font-weight:700;text-decoration:none;white-space:nowrap;font-variant-numeric:tabular-nums}
 .wh-rowlink:hover{text-decoration:underline}
 
 /* status chips: prototype colours, one class per status (no inline style) */
