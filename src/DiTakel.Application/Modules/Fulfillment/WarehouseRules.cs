@@ -1,0 +1,108 @@
+using System.Text.RegularExpressions;
+using DiTakel.Domain.Modules.Ordering;
+
+namespace DiTakel.Application.Modules.Fulfillment;
+
+/// <summary>
+/// The single definition of which orders the warehouse may see (docs/03: handoff onwards).
+/// Lists, detail, commands and the dashboard all use it so the scope cannot drift.
+/// </summary>
+public static class WarehouseScope
+{
+    public static readonly IReadOnlyList<OrderStatus> Visible =
+        [OrderStatus.ReadyForFulfillment, OrderStatus.Packing, OrderStatus.Shipped, OrderStatus.Delivered];
+    public static readonly IReadOnlyList<OrderStatus> Queue = [OrderStatus.ReadyForFulfillment, OrderStatus.Packing];
+    public static readonly IReadOnlyList<OrderStatus> Shipments = [OrderStatus.Shipped, OrderStatus.Delivered];
+
+    public static bool IsVisible(OrderStatus status) => Visible.Contains(status);
+}
+
+public enum WarehouseCommand { Pack, Ship, Deliver }
+
+public static class WarehouseTransitions
+{
+    public static (OrderStatus From, OrderStatus To) For(WarehouseCommand command) => command switch
+    {
+        WarehouseCommand.Pack => (OrderStatus.ReadyForFulfillment, OrderStatus.Packing),
+        WarehouseCommand.Ship => (OrderStatus.Packing, OrderStatus.Shipped),
+        WarehouseCommand.Deliver => (OrderStatus.Shipped, OrderStatus.Delivered),
+        _ => throw new ArgumentOutOfRangeException(nameof(command))
+    };
+
+    /// <summary>True only when the order is in the exact source state for this command and the shared state machine allows the move.</summary>
+    public static bool IsAllowed(OrderStatus current, WarehouseCommand command)
+    {
+        var (from, to) = For(command);
+        return current == from && OrderStateMachine.CanTransition(current, to);
+    }
+
+    public static string AuditCode(WarehouseCommand command) => command switch
+    {
+        WarehouseCommand.Pack => "ORDER_PACKED",
+        WarehouseCommand.Ship => "ORDER_SHIPPED",
+        WarehouseCommand.Deliver => "ORDER_DELIVERED",
+        _ => throw new ArgumentOutOfRangeException(nameof(command))
+    };
+}
+
+/// <summary>Tracking number rules from the repo contract: trim, upper-case ASCII, ^SIM-[A-Z0-9]{6,20}$.</summary>
+/// <remarks>
+/// TODO(spec-07 C2): Farrel's module spec wants 8–20 [A-Z0-9] without the "SIM-" prefix (e.g. SIM2026000123).
+/// The repo contract (Ship DTO, OpenAPI, BRD 04) is kept until the team decides.
+/// </remarks>
+public static partial class TrackingNumber
+{
+    public const int MaxLength = 24;
+
+    public static string Normalize(string? value)
+    {
+        var trimmed = (value ?? "").Trim();
+        // Upper-case only plain ASCII; anything else stays as-is and then fails validation,
+        // so characters such as the Turkish dotless i cannot be folded into a valid number.
+        return trimmed.All(char.IsAscii) ? trimmed.ToUpperInvariant() : trimmed;
+    }
+
+    public static bool IsValid(string? normalized) => normalized is not null && Pattern().IsMatch(normalized);
+
+    [GeneratedRegex("^SIM-[A-Z0-9]{6,20}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex Pattern();
+}
+
+/// <summary>Row version on the wire is base64 of exactly 8 bytes (docs/05).</summary>
+public static class RowVersionCodec
+{
+    public static bool TryDecode(string? value, out byte[] bytes)
+    {
+        bytes = [];
+        if (string.IsNullOrEmpty(value) || value.Length != 12) return false;
+        try { bytes = Convert.FromBase64String(value); }
+        catch (FormatException) { return false; }
+        return bytes.Length == 8;
+    }
+
+    public static string Encode(byte[] bytes) => Convert.ToBase64String(bytes);
+}
+
+/// <summary>Canonical wire names for statuses (OpenAPI enum / SQL CHECK).</summary>
+public static class WireStatus
+{
+    public static string ToWire(OrderStatus status) => status switch
+    {
+        OrderStatus.Submitted => "SUBMITTED",
+        OrderStatus.Processing => "PROCESSING",
+        OrderStatus.ReadyForFulfillment => "READY_FOR_FULFILLMENT",
+        OrderStatus.Packing => "PACKING",
+        OrderStatus.Shipped => "SHIPPED",
+        OrderStatus.Delivered => "DELIVERED",
+        OrderStatus.Rejected => "REJECTED",
+        _ => throw new ArgumentOutOfRangeException(nameof(status))
+    };
+
+    public static bool TryParseShipmentFilter(string? value, out OrderStatus? status)
+    {
+        status = null;
+        if (string.IsNullOrEmpty(value)) return true;
+        status = value switch { "SHIPPED" => OrderStatus.Shipped, "DELIVERED" => OrderStatus.Delivered, _ => null };
+        return status is not null;
+    }
+}

@@ -32,3 +32,37 @@ Foundation F0 sudah dibuat pada workspace lokal; **gate tetap HOLD** untuk revie
 - Business scope/UAT: Nanang; API/FE-BE contract: Andry, Dicky, Farrel; OTP/security: Agung; environment/Git/DB: Surya; SQL: DBA yang ditunjuk — seluruh approval masih mengikuti status PENDING pada BRD.
 - Catat review/approval F0 oleh manusia di sini sebelum anggota mulai F1. Sesudah F0 diterima, Andry melanjutkan T05/T06/T09 dealer; Farrel T08/T09 warehouse; gunakan branch dari `develop` yang sudah disetujui.
 - Baseline source belum mempunyai commit SHA karena repo Git belum disiapkan. Tidak ada bukti SAST, OTP SQL, certificate, atau authorization integration yang dibuat-buat.
+
+## Sesi T08 warehouse (Farrel), branch lokal `feature/warehouse-fulfillment-tracking`
+
+**Catatan gate:** F0 masih HOLD dan `develop` belum ada. Farrel memutuskan mulai lebih dulu secara lokal dari `main` (4b983a7) hanya untuk inti yang disepakati spesifikasi modul Farrel (dok. 07) dan dokumen repo. Belum di-push/merge; perlu rebase ke `develop` setelah F0 diterima.
+
+| Task | Status | Hasil / blocker |
+|---|---|---|
+| T08 API | CODED / UNIT TESTED / SQL NOT RUN | `Api/Modules/Fulfillment/WarehouseController.cs`: 6 operasi kontrak (WarehouseQueue, WarehouseShipments, WarehouseOrderDetail, WarehousePack, WarehouseShip, WarehouseDeliver). Policy `Warehouse`, scope READY_FOR_FULFILLMENT..DELIVERED, di luar scope = 404, rowversion 409 `STALE_VERSION`, transisi 409 `INVALID_TRANSITION`, resi 400/409 `DUPLICATE_TRACKING`. Status + shipment + history + audit dalam satu transaksi; percobaan yang ditolak diaudit `DENIED` setelah rollback. |
+| T08 tracking projection | CODED | `ITrackingProjection` (Application/Modules/Tracking) untuk dipakai DealerTracking milik Andry; tanpa user id/phone. |
+| T08 Web | CODED / RUNTIME NOT VERIFIED | `Web/Areas/Warehouse`: Antrean Fulfillment, Status Pengiriman, detail + form Kemas/Kirim/Selesai (antiforgery, PRG 303, reload dari server saat 409). |
+| T09 warehouse | PARTIAL | `IWarehouseOrders.DashboardAsync` (hitungan per status gudang + 10 terbaru, scope sama). Belum disambungkan ke `GET /dashboard` karena endpoint bersama semua role. |
+| SQL 006 | DRAFT / DBA REVIEW PENDING | `database/006_warehouse_delivery_grant.sql`: `GRANT UPDATE (DeliveredByUserId, DeliveredUtc) ON logistics.Shipments`. Tanpa ini Deliver gagal di runtime (005 hanya SELECT, INSERT). Hash dihitung dengan aturan README (LF). **Tidak dijalankan.** |
+
+### Verifikasi aktual (sesi ini)
+
+| UTC | Command | Exit / hasil | Bukti dan batas |
+|---|---|---|---|
+| 2026-12-18, sebelum perubahan | baseline `dotnet build` + `dotnet test` di `main` | 0; 0 warning; 15 passed | SDK 10.0.402. |
+| 2026-12-18 03:55 UTC | `dotnet build src/DiTakel.sln --configuration Release --no-restore` | 0; 0 warning, 0 error | Termasuk Razor views area Warehouse. |
+| 2026-12-18 03:55 UTC | `dotnet test src/DiTakel.sln --configuration Release --no-build` | 0; ContractTests 15 passed; UnitTests 83 passed, 0 failed | UnitTests memakai EF Core InMemory: **tidak** membuktikan atomisitas SQL (ST-25), unique index resi (ST-24) atau konkurensi nyata (ST-21/UAT-10). |
+| 2026-12-18 03:55 UTC | `dotnet restore src/DiTakel.sln --locked-mode` | 0 | Lock file baru untuk `tests/DiTakel.UnitTests`. |
+| 2026-12-18 03:55 UTC | `dotnet list src/DiTakel.sln package --vulnerable --include-transitive` | 0; tidak ada vulnerable packages | SCA saja. |
+| 2026-12-18 03:55 UTC | Integration test SQL Server, runtime Web+API, UAT-06/07/10 | NOT RUN / BLOCKED | Belum ada DB latihan terisolasi yang disetujui dan DBA; login OTP butuh DB. |
+
+### Perubahan file bersama (perlu review pemilik)
+
+- `src/DiTakel.Api/Program.cs`: satu baris `AddFulfillmentModule()`.
+- `src/DiTakel.Web/Views/Shared/_Layout.cshtml`: menu gudang jadi link, `RenderSectionAsync("Styles")`, `asp-area=""` pada link Home/Auth agar benar dari halaman Area.
+- `src/DiTakel.sln`: tambah `tests/DiTakel.UnitTests`.
+- `Web/Areas/Warehouse/Clients/WarehouseApi.cs` sementara: client bersama `DiTakelApiClient` mengembalikan null untuk semua error sehingga UI tidak bisa membedakan 404/409. Hapus setelah client bersama (Dicky) mengembalikan status + Problem code.
+
+### Sengaja belum dibangun (menunggu keputusan tim; lihat konflik C1–C18 spesifikasi 07)
+
+Format resi spesifikasi 07 (8–20 tanpa `SIM-`), kurir, tanggal kirim/terima yang diinput, nama penerima, status `CONFIRMED`, jalur cancel, kartu "selesai hari ini", kolom dealer/jumlah item di antrean, urutan antrean terlama dulu, pencarian berdasarkan resi. Ditandai `TODO(spec-07 Cx)` di kode.

@@ -1,0 +1,19 @@
+@model QueueViewModel
+@{ ViewData["Title"] = "Antrean Fulfillment"; }
+@section Styles { <link rel="stylesheet" href="~/css/warehouse.css" asp-append-version="true" /> }
+<header class="page-heading">
+    <p class="eyebrow">Gudang</p>
+    <h1>Antrean Fulfillment</h1>
+    <p class="muted">Pesanan yang sudah diserahkan Admin Penjualan: <strong>Siap Gudang</strong> untuk dikemas, <strong>Dikemas</strong> untuk dikirim.</p>
+</header>
+<form method="get" action="/warehouse/queue" class="toolbar" role="search">
+    <label for="q">Cari nomor pesanan</label>
+    <input id="q" name="q" value="@Model.Q" maxlength="100" autocomplete="off" />
+    <button class="button" type="submit">Cari</button>
+    @if (!string.IsNullOrEmpty(Model.Q)) { <a class="text-link" href="/warehouse/queue">Hapus filter</a> }
+</form>
+<section class="panel" aria-label="Daftar antrean">
+    <partial name="_OrderTable" model="Model.Page" />
+    @{ var pager = (Model.Page, "/warehouse/queue", Model.Q, (string?)null); }
+    <partial name="_Pager" model="pager" />
+</section>

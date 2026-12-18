@@ -1,0 +1,84 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using DiTakel.Contracts.V1.Common;
+
+namespace DiTakel.Web.Areas.Warehouse.Models;
+
+public sealed record QueueViewModel(OrderPage Page, string? Q);
+
+public sealed record ShipmentsViewModel(OrderPage Page, string? Q, string? Status);
+
+public sealed record OrderDetailViewModel(OrderDetail Order, string? Message, string? Error, string? TrackingNo = null, string? TrackingError = null)
+{
+    public bool CanPack => Order.Status == "READY_FOR_FULFILLMENT";
+    public bool CanShip => Order.Status == "PACKING";
+    public bool CanDeliver => Order.Status == "SHIPPED";
+}
+
+public sealed record WarehouseErrorViewModel(int Status, string Title, string Message);
+
+/// <summary>Only the field the Pack and Deliver commands accept. No status, actor or order fields can be posted.</summary>
+public sealed class CommandForm
+{
+    public string? RowVersion { get; set; }
+}
+
+/// <summary>Only the fields the Ship command accepts.</summary>
+/// <remarks>TODO(spec-07 C3/C4): courier and user-entered ship datetime are not in the repo contract yet.</remarks>
+public sealed class ShipForm
+{
+    public string? RowVersion { get; set; }
+    public string? TrackingNo { get; set; }
+}
+
+public static partial class WarehouseDisplay
+{
+    private static readonly TimeSpan Wib = TimeSpan.FromHours(7);
+    private static readonly CultureInfo Indonesian = CultureInfo.GetCultureInfo("id-ID");
+
+    public static string StatusLabel(string? status) => status switch
+    {
+        "SUBMITTED" => "Pesanan Masuk",
+        "PROCESSING" => "Diproses",
+        "READY_FOR_FULFILLMENT" => "Siap Gudang",
+        "PACKING" => "Dikemas",
+        "SHIPPED" => "Dikirim",
+        "DELIVERED" => "Selesai",
+        "REJECTED" => "Ditolak",
+        null => "Dibuat",
+        _ => status
+    };
+
+    public static string StatusClass(string? status) => status switch
+    {
+        "READY_FOR_FULFILLMENT" => "badge-ready",
+        "PACKING" => "badge-packing",
+        "SHIPPED" => "badge-shipped",
+        "DELIVERED" => "badge-done",
+        "REJECTED" => "badge-rejected",
+        _ => "badge-neutral"
+    };
+
+    public static string Time(DateTimeOffset value) => value.ToOffset(Wib).ToString("dd MMM yyyy, HH':'mm", Indonesian) + " WIB";
+
+    /// <summary>Same rule as the API (contract: trim, upper ASCII, ^SIM-[A-Z0-9]{6,20}$). The API re-validates; this only gives a quicker message.</summary>
+    /// <remarks>TODO(spec-07 C2): spec format (8–20 [A-Z0-9], no "SIM-") waits for a team decision.</remarks>
+    public static string NormalizeTracking(string? value)
+    {
+        var trimmed = (value ?? "").Trim();
+        return trimmed.All(char.IsAscii) ? trimmed.ToUpperInvariant() : trimmed;
+    }
+
+    public static bool IsValidTracking(string value) => TrackingPattern().IsMatch(value);
+
+    [GeneratedRegex("^SIM-[A-Z0-9]{6,20}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    private static partial Regex TrackingPattern();
+
+    public static string? DoneMessage(string? done) => done switch
+    {
+        "packed" => "Pesanan dipindahkan ke Dikemas.",
+        "shipped" => "Pesanan dikirim. Nomor resi tersimpan.",
+        "delivered" => "Pesanan ditandai Selesai. Status ini final.",
+        _ => null
+    };
+}
