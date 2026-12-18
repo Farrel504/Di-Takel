@@ -48,11 +48,17 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
             RowVersionCodec.Encode(row.RowVersion), row.DealerCode, row.DealerName, row.ShippingAddress, items, track);
     }
 
-    public Task<WarehouseResult> PackAsync(long orderId, byte[] rowVersion, WarehouseActor actor, CancellationToken ct) =>
-        RunAsync(orderId, rowVersion, WarehouseCommand.Pack, actor, null, ct);
+    public Task<WarehouseResult> PackAsync(long orderId, byte[] rowVersion, WarehouseActor actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rowVersion);
+        ArgumentNullException.ThrowIfNull(actor);
+        return RunAsync(orderId, rowVersion, WarehouseCommand.Pack, actor, null, ct);
+    }
 
     public Task<WarehouseResult> ShipAsync(long orderId, byte[] rowVersion, string trackingNo, WarehouseActor actor, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(rowVersion);
+        ArgumentNullException.ThrowIfNull(actor);
         var normalized = TrackingNumber.Normalize(trackingNo);
         return RunAsync(orderId, rowVersion, WarehouseCommand.Ship, actor, async (order, now) =>
         {
@@ -64,8 +70,11 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
         }, ct);
     }
 
-    public Task<WarehouseResult> DeliverAsync(long orderId, byte[] rowVersion, WarehouseActor actor, CancellationToken ct) =>
-        RunAsync(orderId, rowVersion, WarehouseCommand.Deliver, actor, async (order, now) =>
+    public Task<WarehouseResult> DeliverAsync(long orderId, byte[] rowVersion, WarehouseActor actor, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(rowVersion);
+        ArgumentNullException.ThrowIfNull(actor);
+        return RunAsync(orderId, rowVersion, WarehouseCommand.Deliver, actor, async (order, now) =>
         {
             var shipment = await db.Shipments.SingleOrDefaultAsync(s => s.OrderId == order.OrderId, ct);
             if (shipment is null || shipment.DeliveredUtc is not null) return (WarehouseOutcome.InvalidTransition, null);
@@ -73,6 +82,7 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
             shipment.DeliveredUtc = now < shipment.ShippedUtc ? shipment.ShippedUtc : now;
             return (null, "trackingNo=" + shipment.TrackingNo);
         }, ct);
+    }
 
     public async Task<Dashboard> DashboardAsync(CancellationToken ct)
     {
@@ -89,6 +99,8 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
     private async Task<WarehouseResult> RunAsync(long orderId, byte[] rowVersion, WarehouseCommand command, WarehouseActor actor,
         Func<SalesOrder, DateTime, Task<(WarehouseOutcome? Failure, string? Detail)>>? apply, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(rowVersion);
+        ArgumentNullException.ThrowIfNull(actor);
         var now = Now();
         WarehouseOutcome? failure = null;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
@@ -157,15 +169,20 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
 
     private static async Task<OrderPage> PageAsync(IQueryable<SalesOrder> query, string? q, int page, int pageSize, CancellationToken ct)
     {
-        query = query.AsNoTracking();
-        var term = q?.Trim();
-        if (!string.IsNullOrEmpty(term)) query = query.Where(o => o.OrderNo.Contains(term));
+        query = ApplySearch(query.AsNoTracking(), q);
         var total = await query.LongCountAsync(ct);
         var rows = await query.OrderByDescending(o => o.CreatedUtc).ThenByDescending(o => o.OrderId)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(o => new { o.OrderId, o.OrderNo, o.Status, o.TotalQty, o.CreatedUtc, o.UpdatedUtc, o.RowVersion }).ToListAsync(ct);
         return new OrderPage(rows.Select(o => Summary(o.OrderId, o.OrderNo, o.Status, o.TotalQty, o.CreatedUtc, o.UpdatedUtc, o.RowVersion)).ToList(),
             page, pageSize, total);
+    }
+
+    /// <summary>Order-number search. The term goes to SQL as a parameter (EF LINQ), never concatenated (SEC-10, SR-11).</summary>
+    public static IQueryable<SalesOrder> ApplySearch(IQueryable<SalesOrder> query, string? q)
+    {
+        var term = q?.Trim();
+        return string.IsNullOrEmpty(term) ? query : query.Where(o => o.OrderNo.Contains(term));
     }
 
     private static OrderSummary Summary(long id, string no, OrderStatus status, int qty, DateTime created, DateTime updated, byte[] rowVersion) =>

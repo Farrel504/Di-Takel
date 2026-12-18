@@ -62,6 +62,7 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
     public async Task<IActionResult> Pack(long id, [FromForm] CommandForm form, CancellationToken ct)
     {
         if (Gate() is { } denied) return denied;
+        if (form is null) return ErrorView(StatusCodes.Status400BadRequest);
         var result = await Api.PackAsync(Bearer(), id, new Command(form.RowVersion ?? ""), ct);
         return await AfterCommandAsync(id, result, "packed", null, ct);
     }
@@ -70,6 +71,7 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
     public async Task<IActionResult> Ship(long id, [FromForm] ShipForm form, CancellationToken ct)
     {
         if (Gate() is { } denied) return denied;
+        if (form is null) return ErrorView(StatusCodes.Status400BadRequest);
         var tracking = WarehouseDisplay.NormalizeTracking(form.TrackingNo);
         if (!WarehouseDisplay.IsValidTracking(tracking))
             return await ReshowAsync(id, null, tracking, "Format nomor resi: SIM- diikuti 6–20 huruf kapital atau angka, misalnya SIM-DEMO001.", ct);
@@ -81,6 +83,7 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
     public async Task<IActionResult> Deliver(long id, [FromForm] CommandForm form, CancellationToken ct)
     {
         if (Gate() is { } denied) return denied;
+        if (form is null) return ErrorView(StatusCodes.Status400BadRequest);
         var result = await Api.DeliverAsync(Bearer(), id, new Command(form.RowVersion ?? ""), ct);
         return await AfterCommandAsync(id, result, "delivered", null, ct);
     }
@@ -132,6 +135,7 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
     /// <summary>API unreachable or timed out: fail closed with a generic page, no exception detail (SEC-15).</summary>
     public override void OnActionExecuted(Microsoft.AspNetCore.Mvc.Filters.ActionExecutedContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
         if (context.Exception is HttpRequestException or TaskCanceledException && !HttpContext.RequestAborted.IsCancellationRequested)
         {
             context.Result = ErrorView(StatusCodes.Status503ServiceUnavailable);
@@ -143,6 +147,7 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
     {
         var model = status switch
         {
+            400 => new WarehouseErrorViewModel(400, "Permintaan tidak valid", "Muat ulang halaman lalu coba lagi."),
             401 => new WarehouseErrorViewModel(401, "Sesi berakhir", "Silakan masuk kembali."),
             403 => new WarehouseErrorViewModel(403, "Akses ditolak", "Halaman ini hanya untuk Petugas Gudang."),
             404 => new WarehouseErrorViewModel(404, "Pesanan tidak ditemukan", "Pesanan tidak ada atau belum diserahkan ke gudang."),

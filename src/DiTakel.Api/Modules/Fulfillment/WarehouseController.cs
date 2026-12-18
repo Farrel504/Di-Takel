@@ -39,21 +39,21 @@ public sealed class WarehouseController(IWarehouseOrders orders, ICurrentActor a
     [HttpPost("orders/{id:long}/pack")]
     public async Task<IActionResult> Pack(long id, [FromBody] Command body, CancellationToken ct)
     {
-        if (id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
+        if (body is null || id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
         return ToResponse(await orders.PackAsync(id, version, CurrentWarehouseActor(), ct));
     }
 
     [HttpPost("orders/{id:long}/ship")]
     public async Task<IActionResult> Ship(long id, [FromBody] Ship body, CancellationToken ct)
     {
-        if (id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
+        if (body is null || id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
         return ToResponse(await orders.ShipAsync(id, version, body.TrackingNo, CurrentWarehouseActor(), ct));
     }
 
     [HttpPost("orders/{id:long}/deliver")]
     public async Task<IActionResult> Deliver(long id, [FromBody] Command body, CancellationToken ct)
     {
-        if (id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
+        if (body is null || id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
         return ToResponse(await orders.DeliverAsync(id, version, CurrentWarehouseActor(), ct));
     }
 

@@ -100,8 +100,8 @@ public sealed class WarehouseRulesTests
     public void WebTimeIsShownInWIB()
     {
         var text = WarehouseDisplay.Time(new DateTimeOffset(2026, 12, 18, 17, 30, 0, TimeSpan.Zero));
-        Assert.Contains("19", text);       // next day in WIB
-        Assert.Contains("00.30", text);       // id-ID time like the prototype
-        Assert.EndsWith("WIB", text);
+        Assert.Contains("19", text, StringComparison.Ordinal);       // next day in WIB
+        Assert.Contains("00.30", text, StringComparison.Ordinal);       // id-ID time like the prototype
+        Assert.EndsWith("WIB", text, StringComparison.Ordinal);
     }
 }
