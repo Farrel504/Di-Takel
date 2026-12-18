@@ -1,5 +1,8 @@
 @* PLACEHOLDER styling by Farrel to match the team prototype (Prototipe DealerTrack.html). T03 login belongs to Dicky, who can delete or replace this freely. Look only: no auth/OTP logic changed. To remove: revert the commit "PLACEHOLDER login styling". *@
 @model LoginViewModel
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
+@using Microsoft.Extensions.Hosting
 @{ ViewData["Title"] = "Masuk"; Layout = "_AuthLayout"; }
 @if (!string.IsNullOrWhiteSpace(Model.SimulationOtp))
 {
@@ -42,6 +45,22 @@ else
     <div class="lcard">
         <h2 id="page-title">Masuk</h2>
         @if (!string.IsNullOrWhiteSpace(Model.Message)) { <p class="note" role="status">@Model.Message</p> }
+    </div>
+}
+@if (DemoAccounts.Visible(Env.IsDevelopment(), Config.GetValue<bool>("Simulation:Enabled")))
+{
+    @* PLACEHOLDER (Dicky, T03): demo-account shortcuts like the prototype. Each button requests an OTP for that phone. *@
+    <div class="lcard">
+        <p class="small mute demo-title">Akun demo (klik untuk meminta OTP):</p>
+        <div class="demo">
+            @foreach (var d in DemoAccounts.All)
+            {
+                <form asp-controller="Auth" asp-action="RequestOtp" method="post">
+                    <input type="hidden" name="Phone" value="@d.Phone" />
+                    <button type="submit">@d.Name<small>@d.Role · @d.Phone</small></button>
+                </form>
+            }
+        </div>
     </div>
 }
 <p class="small mute lcard">OTP latihan bukan bukti kepemilikan nomor telepon dan tidak mengirim SMS.</p>
