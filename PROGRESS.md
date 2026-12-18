@@ -75,3 +75,11 @@ Format resi spesifikasi 07 (8–20 tanpa `SIM-`), kurir, tanggal kirim/terima ya
 - Halaman baru `/warehouse/dashboard` (kartu KPI seperti prototipe; "Diterima hari ini" diganti "Diterima" total, TODO C7).
 - Font Inter/Space Grotesk: `@font-face` merujuk `wwwroot/fonts/*.woff2`, berkas belum ada (unduhan menunggu izin Farrel); sementara fallback system-ui.
 - Build 0 warning, test 15 + 83 passed (2026-12-18).
+
+### Pemeriksaan keamanan tanpa DB (2026-12-18)
+
+| Command | Hasil | Batas |
+|---|---|---|
+| Uji manual pada preview gudang (Web asli + API palsu): CSRF, overposting, double submit, resi, XSS, input gaya SQLi, id tidak dikenal, bypass role | 34 pass, 0 fail | API palsu: policy role API dan SQL tidak teruji. Bukti di `workshop/security-evidence` milik Farrel (di luar repo) |
+| `dotnet test` | ContractTests 15 passed; UnitTests 91 passed | + JSON ketat menolak field tambahan; pencarian dikirim sebagai parameter SQL (`ToQueryString`, tanpa koneksi) |
+| `dotnet build -p:AnalysisLevel=latest-all` (SAST bawaan .NET) | awal 187 warning, rescan 174; tidak ada aturan keamanan (CA2100/CA3xxx/CA5xxx) | CA1062/CA1307 di kode gudang diperbaiki; CA2007/CA1515 tidak berlaku. Semgrep/CodeQL/Gitleaks belum dijalankan (T11) |
