@@ -24,7 +24,7 @@
     <div class="detail-col">
         @if (shipment is not null)
         {
-            <div class="card"><b>Pengiriman</b><p class="tight">Resi <b>@shipment.TrackingNo</b><br /><span class="mute small">Dikirim @WarehouseDisplay.Time(shipment.ShippedUtc)@(shipment.DeliveredUtc is { } d ? " · diterima " + WarehouseDisplay.Time(d) : "")</span></p></div>
+            <div class="card"><b>Pengiriman</b><p class="tight">@(shipment.Courier ?? "Kurir tidak tercatat") · resi <b>@shipment.TrackingNo</b><br /><span class="mute small">Dikirim @WarehouseDisplay.Time(shipment.ShippedUtc)@(shipment.DeliveredUtc is { } d ? " · diterima " + WarehouseDisplay.Time(d) : "")@(shipment.RecipientName is { } r ? " oleh " + r : "")</span></p></div>
         }
 
         <div class="card items scroll">
@@ -72,29 +72,47 @@
 }
 @if (Model.CanShip)
 {
-    <div class="modalbg@(Model.TrackingError is null ? "" : " open")" id="ship">
+    var sh = Model.Ship;
+    <div class="modalbg@(sh?.FieldError is null ? "" : " open")" id="ship">
         <form class="modal" method="post" action="/warehouse/orders/@o.OrderId/ship" asp-antiforgery="true" novalidate>
             <h3>Kirim order @o.OrderNo</h3>
             <input type="hidden" name="RowVersion" value="@o.RowVersion" />
-            @* TODO(spec-07 C3/C4): prototype also asks Kurir (Simulasi A/B/C) and Tanggal kirim; not in the API contract or schema yet. *@
+            <div class="field">
+                <label for="Courier">Kurir</label>
+                <select id="Courier" name="Courier" required>
+                    <option value="" selected="@(sh?.Courier is null)">Pilih kurir</option>
+                    @foreach (var c in DiTakel.Contracts.V1.Warehouse.WarehouseCouriers.All)
+                    {
+                        <option value="@c" selected="@(sh?.Courier == c)">@c</option>
+                    }
+                </select>
+            </div>
             <div class="field">
                 <label for="TrackingNo">Nomor resi (SIM- lalu 6–20 huruf kapital / angka)</label>
-                <input id="TrackingNo" name="TrackingNo" value="@Model.TrackingNo" maxlength="24" autocomplete="off" spellcheck="false" required
-                       aria-invalid="@(Model.TrackingError is null ? "false" : "true")" aria-describedby="@(Model.TrackingError is null ? null : "merr")" />
+                <input id="TrackingNo" name="TrackingNo" value="@sh?.TrackingNo" maxlength="24" autocomplete="off" spellcheck="false" required
+                       aria-invalid="@(sh?.FieldError is null ? "false" : "true")" aria-describedby="@(sh?.FieldError is null ? null : "merr")" />
             </div>
-            <p class="err" id="merr">@Model.TrackingError</p>
+            @* Tanggal kirim diisi otomatis oleh server (keputusan tim C4 masih terbuka). *@
+            <p class="err" id="merr">@sh?.FieldError</p>
             <div class="bar actions"><a class="btn sec" href="/warehouse/orders/@o.OrderId">Batal</a><button class="btn" type="submit">Kirim</button></div>
         </form>
     </div>
 }
 @if (Model.CanDeliver)
 {
-    <div class="modalbg" id="deliver">
-        <form class="modal" method="post" action="/warehouse/orders/@o.OrderId/deliver" asp-antiforgery="true">
+    var dv = Model.Deliver;
+    <div class="modalbg@(dv?.FieldError is null ? "" : " open")" id="deliver">
+        <form class="modal" method="post" action="/warehouse/orders/@o.OrderId/deliver" asp-antiforgery="true" novalidate>
             <h3>Tandai diterima @o.OrderNo</h3>
-            @* TODO(spec-07 C5/C6): prototype asks Tanggal terima + Nama penerima; not in the API contract or schema yet. *@
-            <p>Status Diterima bersifat final.</p>
             <input type="hidden" name="RowVersion" value="@o.RowVersion" />
+            <div class="field">
+                <label for="RecipientName">Nama penerima (opsional, fiktif)</label>
+                <input id="RecipientName" name="RecipientName" value="@dv?.RecipientName" maxlength="100" autocomplete="off"
+                       aria-invalid="@(dv?.FieldError is null ? "false" : "true")" aria-describedby="@(dv?.FieldError is null ? null : "derr")" />
+            </div>
+            @* Tanggal terima diisi otomatis oleh server (keputusan tim C5 masih terbuka). *@
+            <p class="err" id="derr">@dv?.FieldError</p>
+            <p class="small mute">Status Diterima bersifat final.</p>
             <div class="bar actions"><a class="btn sec" href="/warehouse/orders/@o.OrderId">Batal</a><button class="btn" type="submit">Tandai diterima</button></div>
         </form>
     </div>

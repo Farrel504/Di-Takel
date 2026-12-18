@@ -1,5 +1,7 @@
 using DiTakel.Contracts.V1.Auth;
 using DiTakel.Contracts.V1.Common;
+using DiTakel.Contracts.V1.Warehouse;
+using DeliverBody = DiTakel.Contracts.V1.Warehouse.Deliver;
 using DiTakel.Web.Areas.Warehouse.Clients;
 using DiTakel.Web.Areas.Warehouse.Models;
 using DiTakel.Web.Security;
@@ -64,7 +66,7 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
         if (Gate() is { } denied) return denied;
         if (form is null) return ErrorView(StatusCodes.Status400BadRequest);
         var result = await Api.PackAsync(Bearer(), id, new Command(form.RowVersion ?? ""), ct);
-        return await AfterCommandAsync(id, result, "packed", null, ct);
+        return await AfterCommandAsync(id, result, "packed", null, null, ct);
     }
 
     [HttpPost("orders/{id:long}/ship")]
@@ -73,42 +75,50 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
         if (Gate() is { } denied) return denied;
         if (form is null) return ErrorView(StatusCodes.Status400BadRequest);
         var tracking = WarehouseDisplay.NormalizeTracking(form.TrackingNo);
+        var input = new ShipInput(tracking, form.Courier, null);
         if (!WarehouseDisplay.IsValidTracking(tracking))
-            return await ReshowAsync(id, null, tracking, "Format nomor resi: SIM- diikuti 6–20 huruf kapital atau angka, misalnya SIM-DEMO001.", ct);
-        var result = await Api.ShipAsync(Bearer(), id, new Ship(form.RowVersion ?? "", tracking), ct);
-        return await AfterCommandAsync(id, result, "shipped", tracking, ct);
+            return await ReshowAsync(id, null, input with { FieldError = "Format nomor resi: SIM- diikuti 6–20 huruf kapital atau angka, misalnya SIM-DEMO001." }, null, ct);
+        if (form.Courier is null || !WarehouseCouriers.All.Contains(form.Courier, StringComparer.Ordinal))
+            return await ReshowAsync(id, null, input with { FieldError = "Kurir wajib dipilih." }, null, ct);
+        var result = await Api.ShipAsync(Bearer(), id, new Ship(form.RowVersion ?? "", tracking, form.Courier), ct);
+        return await AfterCommandAsync(id, result, "shipped", input, null, ct);
     }
 
     [HttpPost("orders/{id:long}/deliver")]
-    public async Task<IActionResult> Deliver(long id, [FromForm] CommandForm form, CancellationToken ct)
+    public async Task<IActionResult> Deliver(long id, [FromForm] DeliverForm form, CancellationToken ct)
     {
         if (Gate() is { } denied) return denied;
         if (form is null) return ErrorView(StatusCodes.Status400BadRequest);
-        var result = await Api.DeliverAsync(Bearer(), id, new Command(form.RowVersion ?? ""), ct);
-        return await AfterCommandAsync(id, result, "delivered", null, ct);
+        var recipient = string.IsNullOrWhiteSpace(form.RecipientName) ? null : form.RecipientName.Trim();
+        var input = new DeliverInput(recipient, null);
+        if (recipient is { Length: > 100 })
+            return await ReshowAsync(id, null, null, input with { FieldError = "Nama penerima maksimal 100 karakter." }, ct);
+        var result = await Api.DeliverAsync(Bearer(), id, new DeliverBody(form.RowVersion ?? "", recipient), ct);
+        return await AfterCommandAsync(id, result, "delivered", null, input, ct);
     }
 
-    private async Task<IActionResult> AfterCommandAsync(long id, ApiResult<OrderDetail> result, string done, string? tracking, CancellationToken ct)
+    private async Task<IActionResult> AfterCommandAsync(long id, ApiResult<OrderDetail> result, string done, ShipInput? ship, DeliverInput? deliver, CancellationToken ct)
     {
         if (result.Ok) return SeeOther($"/warehouse/orders/{id}?done={done}");
         return (result.Status, result.Code) switch
         {
             (409, "STALE_VERSION") => await ReshowAsync(id, "Pesanan ini baru saja diubah oleh petugas lain. Data di bawah sudah dimuat ulang; periksa lalu ulangi bila masih perlu.", null, null, ct),
             (409, "INVALID_TRANSITION") => await ReshowAsync(id, "Status pesanan sudah berubah sehingga aksi ini tidak berlaku lagi. Data sudah dimuat ulang.", null, null, ct),
-            (409, "DUPLICATE_TRACKING") => await ReshowAsync(id, null, tracking, "Nomor resi sudah digunakan pesanan lain. Gunakan nomor lain.", ct),
-            (400, _) when tracking is not null => await ReshowAsync(id, null, tracking, "Nomor resi tidak valid.", ct),
+            (409, "DUPLICATE_TRACKING") => await ReshowAsync(id, null, ship! with { FieldError = "Nomor resi sudah digunakan pesanan lain. Gunakan nomor lain." }, null, ct),
+            (400, _) when ship is not null => await ReshowAsync(id, null, ship with { FieldError = "Nomor resi atau kurir tidak valid." }, null, ct),
+            (400, _) when deliver is not null => await ReshowAsync(id, null, null, deliver with { FieldError = "Nama penerima tidak valid." }, ct),
             (400, _) => await ReshowAsync(id, "Permintaan tidak valid. Muat ulang halaman lalu coba lagi.", null, null, ct),
             _ => ErrorView(result.Status)
         };
     }
 
     /// <summary>Re-reads the order from the API (server truth) and shows it with the message. Never re-uses stale client data.</summary>
-    private async Task<IActionResult> ReshowAsync(long id, string? error, string? tracking, string? trackingError, CancellationToken ct)
+    private async Task<IActionResult> ReshowAsync(long id, string? error, ShipInput? ship, DeliverInput? deliver, CancellationToken ct)
     {
         var fresh = await Api.DetailAsync(Bearer(), id, ct);
         if (!fresh.Ok) return ErrorView(fresh.Status);
-        Response.StatusCode = trackingError is not null ? StatusCodes.Status400BadRequest : StatusCodes.Status409Conflict;
-        return View("Detail", new OrderDetailViewModel(fresh.Value!, null, error, tracking, trackingError));
+        Response.StatusCode = ship?.FieldError is not null || deliver?.FieldError is not null ? StatusCodes.Status400BadRequest : StatusCodes.Status409Conflict;
+        return View("Detail", new OrderDetailViewModel(fresh.Value!, null, error, ship, deliver));
     }
 
     private IActionResult? Gate()

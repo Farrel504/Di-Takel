@@ -8,7 +8,13 @@ public sealed record QueueViewModel(OrderPage Page, string? Q);
 
 public sealed record ShipmentsViewModel(OrderPage Page, string? Q, string? Status);
 
-public sealed record OrderDetailViewModel(OrderDetail Order, string? Message, string? Error, string? TrackingNo = null, string? TrackingError = null)
+/// <summary>What the user typed in the ship dialog, shown again with the error (server truth for everything else).</summary>
+public sealed record ShipInput(string? TrackingNo, string? Courier, string? FieldError);
+
+/// <summary>What the user typed in the deliver dialog.</summary>
+public sealed record DeliverInput(string? RecipientName, string? FieldError);
+
+public sealed record OrderDetailViewModel(OrderDetail Order, string? Message, string? Error, ShipInput? Ship = null, DeliverInput? Deliver = null)
 {
     public bool CanPack => Order.Status == "READY_FOR_FULFILLMENT";
     public bool CanShip => Order.Status == "PACKING";
@@ -29,11 +35,19 @@ public sealed class CommandForm
 }
 
 /// <summary>Only the fields the Ship command accepts.</summary>
-/// <remarks>TODO(spec-07 C3/C4): courier and user-entered ship datetime are not in the repo contract yet.</remarks>
+/// <remarks>Ship and delivery times stay server-set (team decision pending on user-entered dates, C4/C5).</remarks>
 public sealed class ShipForm
 {
     public string? RowVersion { get; set; }
     public string? TrackingNo { get; set; }
+    public string? Courier { get; set; }
+}
+
+/// <summary>Only the fields the Deliver command accepts.</summary>
+public sealed class DeliverForm
+{
+    public string? RowVersion { get; set; }
+    public string? RecipientName { get; set; }
 }
 
 public static partial class WarehouseDisplay

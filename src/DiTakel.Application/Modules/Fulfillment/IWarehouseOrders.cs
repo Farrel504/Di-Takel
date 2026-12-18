@@ -3,7 +3,7 @@ using DiTakel.Domain.Modules.Ordering;
 
 namespace DiTakel.Application.Modules.Fulfillment;
 
-public enum WarehouseOutcome { Ok, NotFound, StaleVersion, InvalidTransition, DuplicateTracking, InvalidTracking }
+public enum WarehouseOutcome { Ok, NotFound, StaleVersion, InvalidTransition, DuplicateTracking, InvalidTracking, InvalidCourier, InvalidRecipient }
 
 public sealed record WarehouseResult(WarehouseOutcome Outcome, OrderDetail? Order = null)
 {
@@ -20,10 +20,10 @@ public interface IWarehouseOrders
     Task<OrderPage> ShipmentsAsync(string? q, int page, int pageSize, OrderStatus? status, CancellationToken ct);
     Task<OrderDetail?> DetailAsync(long orderId, CancellationToken ct);
     Task<WarehouseResult> PackAsync(long orderId, byte[] rowVersion, WarehouseActor actor, CancellationToken ct);
-    Task<WarehouseResult> ShipAsync(long orderId, byte[] rowVersion, string trackingNo, WarehouseActor actor, CancellationToken ct);
-    Task<WarehouseResult> DeliverAsync(long orderId, byte[] rowVersion, WarehouseActor actor, CancellationToken ct);
+    Task<WarehouseResult> ShipAsync(long orderId, byte[] rowVersion, string trackingNo, string? courier, WarehouseActor actor, CancellationToken ct);
+    Task<WarehouseResult> DeliverAsync(long orderId, byte[] rowVersion, string? recipientName, WarehouseActor actor, CancellationToken ct);
 
     /// <summary>Warehouse part of T09: counts per warehouse status and 10 most recent orders, same scope as the lists.
-    /// Not wired to GET /dashboard yet: that endpoint is shared by all roles.</summary>
+    /// Served by the shared GET /dashboard for the WAREHOUSE role.</summary>
     Task<Dashboard> DashboardAsync(CancellationToken ct);
 }

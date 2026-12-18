@@ -2507,7 +2507,7 @@
     "/warehouse/queue": {
       "get": {
         "operationId": "WarehouseQueue",
-        "description": "READY_FOR_FULFILLMENT/PACKING only.",
+        "description": "READY_FOR_FULFILLMENT/PACKING only. Sorted by the time the order entered READY_FOR_FULFILLMENT, oldest first (T08 / spec 07 FR-11.1).",
         "tags": [
           "warehouse"
         ],
@@ -2667,7 +2667,7 @@
     "/warehouse/shipments": {
       "get": {
         "operationId": "WarehouseShipments",
-        "description": "SHIPPED/DELIVERED only.",
+        "description": "SHIPPED/DELIVERED only. q matches order number or tracking number (T08 / spec 07 FR-13.1).",
         "tags": [
           "warehouse"
         ],
@@ -3475,7 +3475,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Command"
+                "$ref": "#/components/schemas/Deliver"
               }
             }
           }
@@ -3950,6 +3950,23 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "courier": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "Kurir Simulasi A",
+              "Kurir Simulasi B",
+              "Kurir Simulasi C",
+              null
+            ],
+            "description": "T08 / spec 07. Null for rows created before SQL 007."
+          },
+          "recipientName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "description": "T08 / spec 07 FR-13.2: optional fictional recipient name."
           }
         },
         "required": [
@@ -4150,6 +4167,15 @@
           "trackingNo": {
             "type": "string",
             "pattern": "^SIM-[A-Z0-9]{6,20}$"
+          },
+          "courier": {
+            "type": "string",
+            "enum": [
+              "Kurir Simulasi A",
+              "Kurir Simulasi B",
+              "Kurir Simulasi C"
+            ],
+            "description": "T08 / spec 07 BR-16: required by the API (optional in the C# record only for compatibility). Pending team review."
           }
         },
         "required": [
@@ -4281,6 +4307,26 @@
           "page",
           "pageSize",
           "totalCount"
+        ],
+        "additionalProperties": false
+      },
+      "Deliver": {
+        "type": "object",
+        "description": "Body of WarehouseDeliver (T08 / spec 07 FR-13.2). A body with only rowVersion is still valid. Delivered time stays server-set.",
+        "properties": {
+          "rowVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Base64 exactly 8 decoded bytes; validate on server."
+          },
+          "recipientName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "rowVersion"
         ],
         "additionalProperties": false
       }

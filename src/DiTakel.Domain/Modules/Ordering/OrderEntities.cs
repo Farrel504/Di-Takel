@@ -66,6 +66,10 @@ namespace DiTakel.Domain.Modules.Logistics
         public DateTime ShippedUtc { get; set; }
         public long? DeliveredByUserId { get; set; }
         public DateTime? DeliveredUtc { get; set; }
+        /// <summary>T08 / spec 07 BR-16: simulated courier, one of WarehouseCouriers. Column added by SQL 007 (DBA review).</summary>
+        public string? Courier { get; set; }
+        /// <summary>T08 / spec 07 FR-13.2: optional fictional recipient name, max 100. Column added by SQL 007 (DBA review).</summary>
+        public string? RecipientName { get; set; }
     }
 }
 

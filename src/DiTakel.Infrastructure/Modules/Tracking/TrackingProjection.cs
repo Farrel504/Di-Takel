@@ -16,12 +16,12 @@ public sealed class TrackingProjection(DiTakelDbContext db) : ITrackingProjectio
         if (order is null) return null;
 
         var shipment = await db.Shipments.AsNoTracking().Where(s => s.OrderId == orderId)
-            .Select(s => new { s.TrackingNo, s.ShippedUtc, s.DeliveredUtc }).SingleOrDefaultAsync(ct);
+            .Select(s => new { s.TrackingNo, s.ShippedUtc, s.DeliveredUtc, s.Courier, s.RecipientName }).SingleOrDefaultAsync(ct);
         var history = await db.OrderHistory.AsNoTracking().Where(h => h.OrderId == orderId).OrderBy(h => h.ChangedUtc).ThenBy(h => h.HistoryId)
             .Select(h => new { h.FromStatus, h.ToStatus, h.ChangedUtc, h.Note }).ToListAsync(ct);
 
         return new Contracts.V1.Common.Tracking(order.OrderId, order.OrderNo, WireStatus.ToWire(order.Status),
-            shipment is null ? null : new Shipment(shipment.TrackingNo, Utc(shipment.ShippedUtc), shipment.DeliveredUtc is { } d ? Utc(d) : null),
+            shipment is null ? null : new Shipment(shipment.TrackingNo, Utc(shipment.ShippedUtc), shipment.DeliveredUtc is { } d ? Utc(d) : null, shipment.Courier, shipment.RecipientName),
             history.Select(h => new History(h.FromStatus is { } f ? WireStatus.ToWire(f) : null, WireStatus.ToWire(h.ToStatus), Utc(h.ChangedUtc), h.Note)).ToList());
     }
 

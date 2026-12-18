@@ -1,6 +1,7 @@
 using DiTakel.Application.Modules.Fulfillment;
 using DiTakel.Application.Modules.Identity;
 using DiTakel.Contracts.V1.Common;
+using DiTakel.Contracts.V1.Warehouse;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -47,14 +48,14 @@ public sealed class WarehouseController(IWarehouseOrders orders, ICurrentActor a
     public async Task<IActionResult> Ship(long id, [FromBody] Ship body, CancellationToken ct)
     {
         if (body is null || id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
-        return ToResponse(await orders.ShipAsync(id, version, body.TrackingNo, CurrentWarehouseActor(), ct));
+        return ToResponse(await orders.ShipAsync(id, version, body.TrackingNo, body.Courier, CurrentWarehouseActor(), ct));
     }
 
     [HttpPost("orders/{id:long}/deliver")]
-    public async Task<IActionResult> Deliver(long id, [FromBody] Command body, CancellationToken ct)
+    public async Task<IActionResult> Deliver(long id, [FromBody] Deliver body, CancellationToken ct)
     {
         if (body is null || id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
-        return ToResponse(await orders.DeliverAsync(id, version, CurrentWarehouseActor(), ct));
+        return ToResponse(await orders.DeliverAsync(id, version, body.RecipientName, CurrentWarehouseActor(), ct));
     }
 
     private WarehouseActor CurrentWarehouseActor() => new(actor.UserId, HttpContext.TraceIdentifier);
@@ -69,6 +70,10 @@ public sealed class WarehouseController(IWarehouseOrders orders, ICurrentActor a
             new Dictionary<string, string[]> { ["trackingNo"] = ["Nomor resi sudah digunakan."] }),
         WarehouseOutcome.InvalidTracking => BadRequest(new Problem("about:blank", "Permintaan tidak valid", 400, "INVALID_REQUEST", HttpContext.TraceIdentifier,
             new Dictionary<string, string[]> { ["trackingNo"] = ["Format nomor resi tidak valid."] })),
+        WarehouseOutcome.InvalidCourier => BadRequest(new Problem("about:blank", "Permintaan tidak valid", 400, "INVALID_REQUEST", HttpContext.TraceIdentifier,
+            new Dictionary<string, string[]> { ["courier"] = ["Kurir wajib dipilih."] })),
+        WarehouseOutcome.InvalidRecipient => BadRequest(new Problem("about:blank", "Permintaan tidak valid", 400, "INVALID_REQUEST", HttpContext.TraceIdentifier,
+            new Dictionary<string, string[]> { ["recipientName"] = ["Nama penerima maksimal 100 karakter."] })),
         _ => StatusCode(500, new Problem("about:blank", "Terjadi kesalahan", 500, "INTERNAL_ERROR", HttpContext.TraceIdentifier))
     };
 

@@ -41,7 +41,7 @@ public sealed class WarehouseApi(HttpClient http)
     public Task<ApiResult<OrderDetail>> ShipAsync(string bearer, long id, Ship body, CancellationToken ct) =>
         SendAsync<OrderDetail>(HttpMethod.Post, $"warehouse/orders/{N(id)}/ship", bearer, body, ct);
 
-    public Task<ApiResult<OrderDetail>> DeliverAsync(string bearer, long id, Command body, CancellationToken ct) =>
+    public Task<ApiResult<OrderDetail>> DeliverAsync(string bearer, long id, DiTakel.Contracts.V1.Warehouse.Deliver body, CancellationToken ct) =>
         SendAsync<OrderDetail>(HttpMethod.Post, $"warehouse/orders/{N(id)}/deliver", bearer, body, ct);
 
     private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path, string bearer, object? body, CancellationToken ct)

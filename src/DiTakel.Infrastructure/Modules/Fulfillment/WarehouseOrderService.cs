@@ -18,8 +18,15 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
     private const string DeniedEventCode = "WAREHOUSE_COMMAND_DENIED";
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
-    public Task<OrderPage> QueueAsync(string? q, int page, int pageSize, CancellationToken ct) =>
-        PageAsync(db.Orders.Where(o => o.Status == OrderStatus.ReadyForFulfillment || o.Status == OrderStatus.Packing), q, page, pageSize, ct);
+    /// <summary>Queue: READY_FOR_FULFILLMENT + PACKING, oldest confirmation (handoff to the warehouse) first (spec 07 FR-11.1).</summary>
+    public Task<OrderPage> QueueAsync(string? q, int page, int pageSize, CancellationToken ct)
+    {
+        var query = ApplySearch(db.Orders.AsNoTracking().Where(o => o.Status == OrderStatus.ReadyForFulfillment || o.Status == OrderStatus.Packing), q);
+        var ordered = query
+            .OrderBy(o => db.OrderHistory.Where(h => h.OrderId == o.OrderId && h.ToStatus == OrderStatus.ReadyForFulfillment).Max(h => (DateTime?)h.ChangedUtc))
+            .ThenBy(o => o.OrderId);
+        return PageAsync(query, ordered, page, pageSize, ct);
+    }
 
     public Task<OrderPage> ShipmentsAsync(string? q, int page, int pageSize, OrderStatus? status, CancellationToken ct)
     {
@@ -30,7 +37,12 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
             null => db.Orders.Where(o => o.Status == OrderStatus.Shipped || o.Status == OrderStatus.Delivered),
             _ => throw new ArgumentOutOfRangeException(nameof(status), "Only SHIPPED or DELIVERED are valid shipment filters.")
         };
-        return PageAsync(query, q, page, pageSize, ct);
+        // Search by order number or tracking number (spec 07 FR-13.1); both are SQL parameters.
+        var term = q?.Trim();
+        query = query.AsNoTracking();
+        if (!string.IsNullOrEmpty(term))
+            query = query.Where(o => o.OrderNo.Contains(term) || db.Shipments.Any(s => s.OrderId == o.OrderId && s.TrackingNo.Contains(term)));
+        return PageAsync(query, query.OrderByDescending(o => o.CreatedUtc).ThenByDescending(o => o.OrderId), page, pageSize, ct);
     }
 
     public async Task<OrderDetail?> DetailAsync(long orderId, CancellationToken ct)
@@ -55,7 +67,7 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
         return RunAsync(orderId, rowVersion, WarehouseCommand.Pack, actor, null, ct);
     }
 
-    public Task<WarehouseResult> ShipAsync(long orderId, byte[] rowVersion, string trackingNo, WarehouseActor actor, CancellationToken ct)
+    public Task<WarehouseResult> ShipAsync(long orderId, byte[] rowVersion, string trackingNo, string? courier, WarehouseActor actor, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rowVersion);
         ArgumentNullException.ThrowIfNull(actor);
@@ -63,21 +75,25 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
         return RunAsync(orderId, rowVersion, WarehouseCommand.Ship, actor, async (order, now) =>
         {
             if (!TrackingNumber.IsValid(normalized)) return (WarehouseOutcome.InvalidTracking, null);
+            if (!CourierRule.IsValid(courier)) return (WarehouseOutcome.InvalidCourier, null);
             // Early, friendly check; the unique index UX_logistics_Shipments_TrackingNo is the real guarantee.
             if (await db.Shipments.AnyAsync(s => s.TrackingNo == normalized, ct)) return (WarehouseOutcome.DuplicateTracking, null);
-            db.Shipments.Add(new DomainShipment { OrderId = order.OrderId, TrackingNo = normalized, ShippedByUserId = actor.UserId, ShippedUtc = now });
-            return (null, "trackingNo=" + normalized);
+            db.Shipments.Add(new DomainShipment { OrderId = order.OrderId, TrackingNo = normalized, Courier = courier, ShippedByUserId = actor.UserId, ShippedUtc = now });
+            return (null, "trackingNo=" + normalized + ";courier=" + courier);
         }, ct);
     }
 
-    public Task<WarehouseResult> DeliverAsync(long orderId, byte[] rowVersion, WarehouseActor actor, CancellationToken ct)
+    public Task<WarehouseResult> DeliverAsync(long orderId, byte[] rowVersion, string? recipientName, WarehouseActor actor, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rowVersion);
         ArgumentNullException.ThrowIfNull(actor);
+        var recipientOk = RecipientRule.TryNormalize(recipientName, out var recipient);
         return RunAsync(orderId, rowVersion, WarehouseCommand.Deliver, actor, async (order, now) =>
         {
             var shipment = await db.Shipments.SingleOrDefaultAsync(s => s.OrderId == order.OrderId, ct);
             if (shipment is null || shipment.DeliveredUtc is not null) return (WarehouseOutcome.InvalidTransition, null);
+            if (!recipientOk) return (WarehouseOutcome.InvalidRecipient, null);
+            shipment.RecipientName = recipient;
             shipment.DeliveredByUserId = actor.UserId;
             shipment.DeliveredUtc = now < shipment.ShippedUtc ? shipment.ShippedUtc : now;
             return (null, "trackingNo=" + shipment.TrackingNo);
@@ -167,11 +183,10 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
     private static IQueryable<SalesOrder> InScope(IQueryable<SalesOrder> orders) => orders.Where(o =>
         o.Status == OrderStatus.ReadyForFulfillment || o.Status == OrderStatus.Packing || o.Status == OrderStatus.Shipped || o.Status == OrderStatus.Delivered);
 
-    private static async Task<OrderPage> PageAsync(IQueryable<SalesOrder> query, string? q, int page, int pageSize, CancellationToken ct)
+    private static async Task<OrderPage> PageAsync(IQueryable<SalesOrder> query, IOrderedQueryable<SalesOrder> ordered, int page, int pageSize, CancellationToken ct)
     {
-        query = ApplySearch(query.AsNoTracking(), q);
         var total = await query.LongCountAsync(ct);
-        var rows = await query.OrderByDescending(o => o.CreatedUtc).ThenByDescending(o => o.OrderId)
+        var rows = await ordered
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(o => new { o.OrderId, o.OrderNo, o.Status, o.TotalQty, o.CreatedUtc, o.UpdatedUtc, o.RowVersion }).ToListAsync(ct);
         return new OrderPage(rows.Select(o => Summary(o.OrderId, o.OrderNo, o.Status, o.TotalQty, o.CreatedUtc, o.UpdatedUtc, o.RowVersion)).ToList(),

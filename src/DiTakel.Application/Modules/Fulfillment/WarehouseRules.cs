@@ -68,6 +68,24 @@ public static partial class TrackingNumber
     private static partial Regex Pattern();
 }
 
+/// <summary>Courier (spec 07 BR-16, MSG-53): required on ship, exact match to the allowlist.</summary>
+public static class CourierRule
+{
+    public static bool IsValid(string? courier) => courier is not null && DiTakel.Contracts.V1.Warehouse.WarehouseCouriers.All.Contains(courier, StringComparer.Ordinal);
+}
+
+/// <summary>Recipient name (spec 07 FR-13.2): optional, trimmed, max 100, no control characters. Empty means none.</summary>
+public static class RecipientRule
+{
+    public const int MaxLength = 100;
+
+    public static bool TryNormalize(string? value, out string? normalized)
+    {
+        normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        return normalized is null || (normalized.Length <= MaxLength && !normalized.Any(char.IsControl));
+    }
+}
+
 /// <summary>Row version on the wire is base64 of exactly 8 bytes (docs/05).</summary>
 public static class RowVersionCodec
 {

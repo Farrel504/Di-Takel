@@ -51,8 +51,12 @@ public sealed class WarehouseOrderServiceTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     [Fact]
-    public async Task QueueListsOnlyReadyAndPackingNewestFirst()
+    public async Task QueueListsOnlyReadyAndPackingOldestConfirmationFirst()
     {
+        // DT-PACKING (21) was handed to the warehouse before DT-READY (20), so it comes first (spec 07 FR-11.1).
+        _db.OrderHistory.Add(new OrderHistory { OrderId = 20, FromStatus = OrderStatus.Processing, ToStatus = OrderStatus.ReadyForFulfillment, ChangedByUserId = 3, ChangedUtc = At(30) });
+        _db.OrderHistory.Add(new OrderHistory { OrderId = 21, FromStatus = OrderStatus.Processing, ToStatus = OrderStatus.ReadyForFulfillment, ChangedByUserId = 3, ChangedUtc = At(10) });
+        await _db.SaveChangesAsync();
         var page = await _service.QueueAsync(null, 1, 20, default);
         Assert.Equal(["DT-PACKING", "DT-READY"], page.Items.Select(o => o.OrderNo));
         Assert.Equal(2, page.TotalCount);
@@ -112,8 +116,8 @@ public sealed class WarehouseOrderServiceTests : IDisposable
     public async Task CommandsOnOrdersBeforeHandoffAreNotFoundAndAuditedAsDenied(long id)
     {
         Assert.Equal(WarehouseOutcome.NotFound, (await _service.PackAsync(id, V1, _actor, default)).Outcome);
-        Assert.Equal(WarehouseOutcome.NotFound, (await _service.ShipAsync(id, V1, "SIM-NEW00001", _actor, default)).Outcome);
-        Assert.Equal(WarehouseOutcome.NotFound, (await _service.DeliverAsync(id, V1, _actor, default)).Outcome);
+        Assert.Equal(WarehouseOutcome.NotFound, (await _service.ShipAsync(id, V1, "SIM-NEW00001", "Kurir Simulasi A", _actor, default)).Outcome);
+        Assert.Equal(WarehouseOutcome.NotFound, (await _service.DeliverAsync(id, V1, null, _actor, default)).Outcome);
         Assert.Empty(_db.OrderHistory);
         Assert.Equal(3, await _db.AuditEvents.CountAsync(a => a.Outcome == "DENIED" && a.ResourceId == id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         Assert.Equal(StatusOf(id), (await _db.Orders.AsNoTracking().SingleAsync(o => o.OrderId == id)).Status);
@@ -141,17 +145,48 @@ public sealed class WarehouseOrderServiceTests : IDisposable
     [Fact]
     public async Task SkippingAStepIsAnInvalidTransition()
     {
-        Assert.Equal(WarehouseOutcome.InvalidTransition, (await _service.ShipAsync(20, V1, "SIM-NEW00001", _actor, default)).Outcome);
-        Assert.Equal(WarehouseOutcome.InvalidTransition, (await _service.DeliverAsync(21, V1, _actor, default)).Outcome);
+        Assert.Equal(WarehouseOutcome.InvalidTransition, (await _service.ShipAsync(20, V1, "SIM-NEW00001", "Kurir Simulasi A", _actor, default)).Outcome);
+        Assert.Equal(WarehouseOutcome.InvalidTransition, (await _service.DeliverAsync(21, V1, null, _actor, default)).Outcome);
         Assert.Empty(_db.OrderHistory);
+    }
+
+    [Fact]
+    public async Task ShipRequiresAnAllowedCourier()
+    {
+        Assert.Equal(WarehouseOutcome.InvalidCourier, (await _service.ShipAsync(21, V1, "SIM-NEW00001", null, _actor, default)).Outcome);
+        Assert.Equal(WarehouseOutcome.InvalidCourier, (await _service.ShipAsync(21, V1, "SIM-NEW00001", "Kurir Asli JNE", _actor, default)).Outcome);
+        Assert.Equal(2, await _db.Shipments.CountAsync());
+    }
+
+    [Fact]
+    public async Task ShipStoresCourierAndDeliverStoresRecipient()
+    {
+        var shipped = await _service.ShipAsync(21, V1, "SIM-CUR00001", "Kurir Simulasi B", _actor, default);
+        Assert.Equal("Kurir Simulasi B", shipped.Order?.Tracking?.Shipment?.Courier);
+        var delivered = await _service.DeliverAsync(21, Convert.FromBase64String(shipped.Order!.RowVersion), "  Budi Penerima  ", _actor, default);
+        Assert.Equal("Budi Penerima", delivered.Order?.Tracking?.Shipment?.RecipientName);
+    }
+
+    [Fact]
+    public async Task DeliverRejectsTooLongRecipient()
+    {
+        Assert.Equal(WarehouseOutcome.InvalidRecipient, (await _service.DeliverAsync(22, V1, new string('x', 101), _actor, default)).Outcome);
+        Assert.Equal(OrderStatus.Shipped, (await _db.Orders.AsNoTracking().SingleAsync(o => o.OrderId == 22)).Status);
+    }
+
+    [Fact]
+    public async Task ShipmentSearchFindsByTrackingNumber()
+    {
+        var page = await _service.ShipmentsAsync("TAKEN002", 1, 20, null, default);
+        Assert.Equal(["DT-DELIVERED"], page.Items.Select(o => o.OrderNo));
     }
 
     [Fact]
     public async Task DeliveredIsFinal()
     {
-        Assert.Equal(WarehouseOutcome.InvalidTransition, (await _service.DeliverAsync(23, V1, _actor, default)).Outcome);
+        Assert.Equal(WarehouseOutcome.InvalidTransition, (await _service.DeliverAsync(23, V1, null, _actor, default)).Outcome);
         Assert.Equal(WarehouseOutcome.InvalidTransition, (await _service.PackAsync(23, V1, _actor, default)).Outcome);
-        Assert.Equal(WarehouseOutcome.InvalidTransition, (await _service.ShipAsync(23, V1, "SIM-NEW00001", _actor, default)).Outcome);
+        Assert.Equal(WarehouseOutcome.InvalidTransition, (await _service.ShipAsync(23, V1, "SIM-NEW00001", "Kurir Simulasi A", _actor, default)).Outcome);
     }
 
     [Theory]
@@ -160,7 +195,7 @@ public sealed class WarehouseOrderServiceTests : IDisposable
     [InlineData("")]
     public async Task ShipRejectsBadTrackingWithoutPartialRecords(string tracking)
     {
-        Assert.Equal(WarehouseOutcome.InvalidTracking, (await _service.ShipAsync(21, V1, tracking, _actor, default)).Outcome);
+        Assert.Equal(WarehouseOutcome.InvalidTracking, (await _service.ShipAsync(21, V1, tracking, "Kurir Simulasi A", _actor, default)).Outcome);
         Assert.Equal(2, await _db.Shipments.CountAsync());
         Assert.Equal(OrderStatus.Packing, (await _db.Orders.AsNoTracking().SingleAsync(o => o.OrderId == 21)).Status);
     }
@@ -168,14 +203,14 @@ public sealed class WarehouseOrderServiceTests : IDisposable
     [Fact]
     public async Task ShipRejectsATrackingNumberAlreadyUsed()
     {
-        Assert.Equal(WarehouseOutcome.DuplicateTracking, (await _service.ShipAsync(21, V1, "sim-taken001", _actor, default)).Outcome);
+        Assert.Equal(WarehouseOutcome.DuplicateTracking, (await _service.ShipAsync(21, V1, "sim-taken001", "Kurir Simulasi A", _actor, default)).Outcome);
         Assert.Equal(OrderStatus.Packing, (await _db.Orders.AsNoTracking().SingleAsync(o => o.OrderId == 21)).Status);
     }
 
     [Fact]
     public async Task ShipStoresNormalizedTrackingWithHistoryAndAudit()
     {
-        var result = await _service.ShipAsync(21, V1, " sim-demo001 ", _actor, default);
+        var result = await _service.ShipAsync(21, V1, " sim-demo001 ", "Kurir Simulasi A", _actor, default);
 
         Assert.Equal(WarehouseOutcome.Ok, result.Outcome);
         Assert.Equal("SHIPPED", result.Order?.Status);
@@ -183,13 +218,13 @@ public sealed class WarehouseOrderServiceTests : IDisposable
         var shipment = await _db.Shipments.SingleAsync(s => s.OrderId == 21);
         Assert.Equal(Gudang, shipment.ShippedByUserId);
         Assert.Contains(_db.OrderHistory, h => h.OrderId == 21 && h.ToStatus == OrderStatus.Shipped);
-        Assert.Contains(_db.AuditEvents, a => a.ResourceId == "21" && a.EventCode == "ORDER_SHIPPED" && a.Detail == "trackingNo=SIM-DEMO001");
+        Assert.Contains(_db.AuditEvents, a => a.ResourceId == "21" && a.EventCode == "ORDER_SHIPPED" && a.Detail == "trackingNo=SIM-DEMO001;courier=Kurir Simulasi A");
     }
 
     [Fact]
     public async Task DeliverSetsDeliveryFactsAndStatus()
     {
-        var result = await _service.DeliverAsync(22, V1, _actor, default);
+        var result = await _service.DeliverAsync(22, V1, null, _actor, default);
 
         Assert.Equal(WarehouseOutcome.Ok, result.Outcome);
         Assert.Equal("DELIVERED", result.Order?.Status);
@@ -203,8 +238,8 @@ public sealed class WarehouseOrderServiceTests : IDisposable
     public async Task FullWarehouseFlowReadyToDelivered()
     {
         var packed = await _service.PackAsync(20, V1, _actor, default);
-        var shipped = await _service.ShipAsync(20, Decode(packed.Order!.RowVersion), "SIM-FLOW0001", _actor, default);
-        var delivered = await _service.DeliverAsync(20, Decode(shipped.Order!.RowVersion), _actor, default);
+        var shipped = await _service.ShipAsync(20, Decode(packed.Order!.RowVersion), "SIM-FLOW0001", "Kurir Simulasi A", _actor, default);
+        var delivered = await _service.DeliverAsync(20, Decode(shipped.Order!.RowVersion), null, _actor, default);
 
         Assert.Equal("DELIVERED", delivered.Order?.Status);
         Assert.Equal(["PACKING", "SHIPPED", "DELIVERED"], delivered.Order!.Tracking!.History.Select(h => h.ToStatus));
