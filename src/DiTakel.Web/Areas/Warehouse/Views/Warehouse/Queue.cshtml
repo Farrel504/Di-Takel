@@ -1,21 +1,12 @@
 @model QueueViewModel
-@{ ViewData["Title"] = "Antrean Fulfillment"; }
-@section Styles { <link rel="stylesheet" href="~/css/warehouse.css" asp-append-version="true" /> }
-<div class="wh">
-    <header class="wh-head">
-        <div>
-            <h1>Antrean Fulfillment</h1>
-            <p>Order siap dikemas dan sedang dikemas</p>
-        </div>
-    </header>
-    <form method="get" action="/warehouse/queue" class="wh-bar" role="search">
-        <label class="wh-sr" for="q">Cari no. order</label>
-        <input id="q" name="q" type="search" placeholder="Cari no. order" value="@Model.Q" maxlength="100" autocomplete="off" />
-        <button class="wh-btn sec" type="submit">Cari</button>
-        @if (!string.IsNullOrEmpty(Model.Q)) { <a class="wh-btn sec sm" href="/warehouse/queue">Hapus filter</a> }
-    </form>
-    @{ var table = (Model.Page, string.IsNullOrEmpty(Model.Q) ? "Antrean kosong." : "Tidak ada order yang cocok."); }
-    <partial name="_OrderTable" model="table" />
-    @{ var pager = (Model.Page, "/warehouse/queue", Model.Q, (string?)null); }
-    <partial name="_Pager" model="pager" />
-</div>
+@{ ViewData["Title"] = "Antrean Fulfillment"; ViewData["Nav"] = "antrean"; }
+<div class="head"><div><h1>Antrean Fulfillment</h1><p>Order siap dikemas dan sedang dikemas</p></div></div>
+<form method="get" action="/warehouse/queue" class="bar" role="search">
+    <label class="sr-only" for="fq">Cari no. order</label>
+    <input id="fq" name="q" type="search" placeholder="Cari no. order" value="@Model.Q" maxlength="100" autocomplete="off" />
+    <button class="btn sec" type="submit">Cari</button>
+</form>
+@{ var table = (Model.Page, "Tidak ada order yang cocok."); }
+<partial name="_OrderTable" model="table" />
+@{ var pager = (Model.Page, "/warehouse/queue", Model.Q, (string?)null); }
+<partial name="_Pager" model="pager" />

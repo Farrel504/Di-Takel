@@ -9,11 +9,11 @@
         return Model.BasePath + "?" + string.Join("&", parts);
     }
 }
-@if (totalPages > 1 || Model.Page.TotalCount > 0)
+@if (totalPages > 1)
 {
-    <nav class="wh-pager" aria-label="Halaman">
-        <span class="wh-mute">@Model.Page.TotalCount order · halaman @Model.Page.Page dari @totalPages</span>
-        @if (Model.Page.Page > 1) { <a class="wh-btn sec sm" href="@Link(Model.Page.Page - 1)">Sebelumnya</a> }
-        @if (Model.Page.Page < totalPages) { <a class="wh-btn sec sm" href="@Link(Model.Page.Page + 1)">Berikutnya</a> }
+    <nav class="pager" aria-label="Halaman">
+        <span class="small mute">Halaman @Model.Page.Page dari @totalPages · @Model.Page.TotalCount order</span>
+        @if (Model.Page.Page > 1) { <a class="btn sec sm" href="@Link(Model.Page.Page - 1)">Sebelumnya</a> }
+        @if (Model.Page.Page < totalPages) { <a class="btn sec sm" href="@Link(Model.Page.Page + 1)">Berikutnya</a> }
     </nav>
 }

@@ -15,6 +15,11 @@ public sealed record OrderDetailViewModel(OrderDetail Order, string? Message, st
     public bool CanDeliver => Order.Status == "SHIPPED";
 }
 
+public sealed record DashboardViewModel(Dashboard Dashboard, OrderPage NextInQueue)
+{
+    public int Count(string status) => Dashboard.Counts.FirstOrDefault(c => c.Status == status)?.Count ?? 0;
+}
+
 public sealed record WarehouseErrorViewModel(int Status, string Title, string Message);
 
 /// <summary>Only the field the Pack and Deliver commands accept. No status, actor or order fields can be posted.</summary>
@@ -53,16 +58,16 @@ public static partial class WarehouseDisplay
 
     public static string StatusClass(string? status) => status switch
     {
-        "SUBMITTED" => "st-submitted",
-        "READY_FOR_FULFILLMENT" => "st-ready",
-        "PACKING" => "st-packing",
-        "SHIPPED" => "st-shipped",
-        "DELIVERED" => "st-delivered",
-        "REJECTED" => "st-rejected",
-        _ => "st-other"
+        "SUBMITTED" => "status-dot-submitted",
+        "READY_FOR_FULFILLMENT" => "status-dot-ready",
+        "PACKING" => "status-dot-packing",
+        "SHIPPED" => "status-dot-shipped",
+        "DELIVERED" => "status-dot-delivered",
+        "REJECTED" => "status-dot-rejected",
+        _ => "status-dot-other"
     };
 
-    public static string Time(DateTimeOffset value) => value.ToOffset(Wib).ToString("dd MMM yyyy, HH':'mm", Indonesian) + " WIB";
+    public static string Time(DateTimeOffset value) => value.ToOffset(Wib).ToString("d MMM yyyy, HH.mm", Indonesian) + " WIB";
 
     /// <summary>Same rule as the API (contract: trim, upper ASCII, ^SIM-[A-Z0-9]{6,20}$). The API re-validates; this only gives a quicker message.</summary>
     /// <remarks>TODO(spec-07 C2): spec format (8–20 [A-Z0-9], no "SIM-") waits for a team decision.</remarks>

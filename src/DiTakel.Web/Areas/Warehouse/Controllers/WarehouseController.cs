@@ -18,6 +18,21 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
 {
     private WarehouseApi Api => new(httpClientFactory.CreateClient(WarehouseApi.ClientName));
 
+    [HttpGet("")]
+    public IActionResult Index() => SeeOther("/warehouse/dashboard");
+
+    [HttpGet("dashboard")]
+    public async Task<IActionResult> Dashboard(CancellationToken ct)
+    {
+        if (Gate() is { } denied) return denied;
+        var dashboard = await Api.DashboardAsync(Bearer(), ct);
+        if (!dashboard.Ok) return ErrorView(dashboard.Status);
+        var queue = await Api.QueueAsync(Bearer(), null, 1, ct);
+        if (!queue.Ok) return ErrorView(queue.Status);
+        var next = queue.Value! with { Items = queue.Value!.Items.Take(5).ToList() };
+        return View(new DashboardViewModel(dashboard.Value!, next));
+    }
+
     [HttpGet("queue")]
     public async Task<IActionResult> Queue(string? q, int page = 1, CancellationToken ct = default)
     {

@@ -1,28 +1,26 @@
 @model (OrderPage Page, string Empty)
-<div class="wh-card wh-table wh-scroll">
-    @if (Model.Page.Items.Count == 0)
-    {
-        <p class="wh-empty">@Model.Empty</p>
-    }
-    else
-    {
-        <table class="wh-stack">
-            <thead>
-                <tr><th scope="col">No. order</th><th scope="col">Dibuat</th><th scope="col" class="num">Total qty</th><th scope="col">Diperbarui</th><th scope="col">Status</th></tr>
-            </thead>
+@if (Model.Page.Items.Count == 0)
+{
+    <div class="card empty">@Model.Empty</div>
+}
+else
+{
+    <div class="card list scroll">
+        <table class="stack">
+            <thead><tr><th>No. order</th><th>Dibuat</th><th class="num">Total qty</th><th>Diperbarui</th><th>Status</th></tr></thead>
             <tbody>
-                @foreach (var order in Model.Page.Items)
+                @foreach (var o in Model.Page.Items)
                 {
-                    <tr>
-                        <td data-l="No. order"><a class="wh-rowlink" href="/warehouse/orders/@order.OrderId">@order.OrderNo</a></td>
-                        <td data-l="Dibuat">@WarehouseDisplay.Time(order.CreatedUtc)</td>
-                        <td data-l="Total qty" class="num">@order.TotalQty</td>
-                        <td data-l="Diperbarui">@WarehouseDisplay.Time(order.UpdatedUtc)</td>
-                        <td data-l="Status"><partial name="_StatusBadge" model="order.Status" /></td>
+                    <tr class="row" data-href="/warehouse/orders/@o.OrderId" tabindex="0">
+                        <td data-l="No. order"><a href="/warehouse/orders/@o.OrderId" class="rowlink"><b>@o.OrderNo</b></a></td>
+                        <td data-l="Dibuat">@WarehouseDisplay.Time(o.CreatedUtc)</td>
+                        <td data-l="Total qty" class="num">@o.TotalQty</td>
+                        <td data-l="Diperbarui">@WarehouseDisplay.Time(o.UpdatedUtc)</td>
+                        <td data-l="Status"><partial name="_StatusBadge" model="o.Status" /></td>
                     </tr>
                 }
             </tbody>
         </table>
         @* TODO(spec-07 C9/C11): prototype columns Dealer, Dikonfirmasi, Item, Kurir, Resi, Dikirim, Diterima need fields OrderSummary does not have. *@
-    }
-</div>
+    </div>
+}

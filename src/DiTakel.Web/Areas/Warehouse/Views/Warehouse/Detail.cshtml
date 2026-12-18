@@ -1,114 +1,101 @@
 @model OrderDetailViewModel
 @{
     var o = Model.Order;
+    var inQueue = o.Status is "READY_FOR_FULFILLMENT" or "PACKING";
     ViewData["Title"] = "Order " + o.OrderNo;
-    var shipment = o.Tracking?.Shipment;
+        var shipment = o.Tracking?.Shipment;
     var history = o.Tracking?.History ?? [];
-    var back = Model.CanPack || Model.CanShip ? "/warehouse/queue" : "/warehouse/shipments";
 }
-@section Styles { <link rel="stylesheet" href="~/css/warehouse.css" asp-append-version="true" /> }
-<div class="wh">
-    <div><a class="wh-btn sec sm" href="@back">← Kembali</a></div>
-
-    <header class="wh-head">
-        <div>
-            <h1>@o.OrderNo</h1>
-            <p>@o.DealerName · dibuat @WarehouseDisplay.Time(o.CreatedUtc)</p>
-        </div>
-        <div class="wh-bar">
-            <partial name="_StatusBadge" model="o.Status" />
-            @if (Model.CanPack)
-            {
-                <form method="post" action="/warehouse/orders/@o.OrderId/pack" asp-antiforgery="true">
-                    <input type="hidden" name="RowVersion" value="@o.RowVersion" />
-                    <button class="wh-btn" type="submit">Mulai packing</button>
-                </form>
-            }
-            else if (Model.CanDeliver)
-            {
-                <form method="post" action="/warehouse/orders/@o.OrderId/deliver" asp-antiforgery="true">
-                    <input type="hidden" name="RowVersion" value="@o.RowVersion" />
-                    @* TODO(spec-07 C5/C6): received datetime and recipient name need a contract + schema change first. *@
-                    <button class="wh-btn" type="submit">Tandai diterima</button>
-                </form>
-            }
-        </div>
-    </header>
-
-    @if (Model.Message is not null) { <p class="wh-toast" role="status">@Model.Message</p> }
-    @if (Model.Error is not null) { <p class="wh-toast e" role="alert">@Model.Error</p> }
-
-    <div class="wh-detail">
-        <div>
-            @if (Model.CanShip)
-            {
-                <section class="wh-card" aria-labelledby="ship-title">
-                    <h2 id="ship-title">Kirim order</h2>
-                    <form method="post" action="/warehouse/orders/@o.OrderId/ship" asp-antiforgery="true" novalidate>
-                        <input type="hidden" name="RowVersion" value="@o.RowVersion" />
-                        <div class="wh-field">
-                            <label for="TrackingNo">Nomor resi (SIM- lalu 6–20 huruf kapital / angka)</label>
-                            <input id="TrackingNo" name="TrackingNo" value="@Model.TrackingNo" maxlength="24" autocomplete="off" spellcheck="false" required
-                                   placeholder="SIM-DEMO001" aria-invalid="@(Model.TrackingError is null ? "false" : "true")"
-                                   aria-describedby="@(Model.TrackingError is null ? null : "tracking-error")" />
-                            @if (Model.TrackingError is not null) { <p id="tracking-error" class="wh-err">@Model.TrackingError</p> }
-                        </div>
-                        @* TODO(spec-07 C3/C4): prototype also asks Kurir (Simulasi A/B/C) and Tanggal kirim; not in the API contract or schema yet. *@
-                        <div class="wh-bar"><button class="wh-btn" type="submit">Kirim</button></div>
-                    </form>
-                </section>
-            }
-
-            @if (shipment is not null)
-            {
-                <section class="wh-card wh-ship">
-                    <b>Pengiriman</b>
-                    <p>Resi <b>@shipment.TrackingNo</b><br />
-                        <span class="wh-mute wh-small">Dikirim @WarehouseDisplay.Time(shipment.ShippedUtc)@(shipment.DeliveredUtc is { } d ? " · diterima " + WarehouseDisplay.Time(d) : "")</span></p>
-                </section>
-            }
-
-            <section class="wh-card wh-table wh-scroll" aria-label="Item order">
-                <table>
-                    <thead><tr><th scope="col">Item</th><th scope="col" class="num">Qty</th></tr></thead>
-                    <tbody>
-                        @foreach (var item in o.Items)
-                        {
-                            <tr><td><b>@item.ProductName</b><br /><span class="wh-mute wh-small">@item.ProductCode</span></td><td class="num">@item.Qty @item.Unit</td></tr>
-                        }
-                        <tr><td><b>Total</b></td><td class="num"><b>@o.TotalQty</b></td></tr>
-                    </tbody>
-                </table>
-            </section>
-
-            <section class="wh-card">
-                <b>Alamat kirim</b>
-                <p class="wh-small">@o.DealerName (@o.DealerCode)<br />@o.ShippingAddress</p>
-            </section>
-        </div>
-
-        <section class="wh-card" aria-labelledby="history-title">
-            <h2 id="history-title">History status</h2>
-            @if (history.Count == 0)
-            {
-                <p class="wh-empty">Belum ada riwayat.</p>
-            }
-            else
-            {
-                <ol class="wh-timeline">
-                    @foreach (var h in history)
-                    {
-                        <li>
-                            <div class="wh-rail" aria-hidden="true"><span class="wh-dot @WarehouseDisplay.StatusClass(h.ToStatus)"></span></div>
-                            <div>
-                                <b>@WarehouseDisplay.StatusLabel(h.ToStatus)</b><br />
-                                <span class="wh-small wh-mute">@WarehouseDisplay.Time(h.ChangedUtc)</span>
-                                @if (!string.IsNullOrEmpty(h.Note)) { <br /><span class="wh-small">“@h.Note”</span> }
-                            </div>
-                        </li>
-                    }
-                </ol>
-            }
-        </section>
+<div><a class="btn sec sm" href="@(inQueue ? "/warehouse/queue" : "/warehouse/shipments")">← Kembali</a></div>
+<div class="head">
+    <div><h1>@o.OrderNo</h1><p>@o.DealerName · dibuat @WarehouseDisplay.Time(o.CreatedUtc)</p></div>
+    <div class="bar">
+        <partial name="_StatusBadge" model="o.Status" />
+        @if (Model.CanPack) { <a class="btn" href="#pack">Mulai packing</a> }
+        else if (Model.CanShip) { <a class="btn" href="#ship">Kirim (input resi)</a> }
+        else if (Model.CanDeliver) { <a class="btn" href="#deliver">Tandai diterima</a> }
     </div>
 </div>
+
+@if (Model.Message is not null) { <p class="toast" role="status">@Model.Message</p> }
+@if (Model.Error is not null) { <p class="toast e" role="alert">@Model.Error</p> }
+
+<div class="detail-grid">
+    <div class="detail-col">
+        @if (shipment is not null)
+        {
+            <div class="card"><b>Pengiriman</b><p class="tight">Resi <b>@shipment.TrackingNo</b><br /><span class="mute small">Dikirim @WarehouseDisplay.Time(shipment.ShippedUtc)@(shipment.DeliveredUtc is { } d ? " · diterima " + WarehouseDisplay.Time(d) : "")</span></p></div>
+        }
+
+        <div class="card items scroll">
+            <table>
+                <thead><tr><th>Item</th><th class="num">Qty</th></tr></thead>
+                <tbody>
+                    @foreach (var i in o.Items)
+                    {
+                        <tr><td><b>@i.ProductName</b><br /><span class="mute small">@i.ProductCode</span></td><td class="num">@i.Qty @i.Unit</td></tr>
+                    }
+                    <tr><td><b>Total</b></td><td class="num"><b>@o.TotalQty</b></td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card"><b>Alamat kirim</b><p class="tight-b">@o.ShippingAddress</p><b>Catatan</b><p class="tight"><span class="mute">—</span></p></div>
+    </div>
+
+    <div class="card">
+        <h2 class="card-title">History status</h2>
+        <ol class="timeline">
+            @for (var n = 0; n < history.Count; n++)
+            {
+                var h = history[n];
+                <li>
+                    <div class="rail"><span class="dot @WarehouseDisplay.StatusClass(h.ToStatus)"></span>@if (n < history.Count - 1) { <span class="line"></span> }</div>
+                    <div class="entry"><b>@WarehouseDisplay.StatusLabel(h.ToStatus)</b><br /><span class="small mute">@WarehouseDisplay.Time(h.ChangedUtc)</span>@if (!string.IsNullOrEmpty(h.Note)) { <br /><span class="small">“@h.Note”</span> }</div>
+                </li>
+            }
+        </ol>
+    </div>
+</div>
+
+@* Prototype modals (no JavaScript: opened via #anchor; the ship modal re-opens itself after a validation error). *@
+@if (Model.CanPack)
+{
+    <div class="modalbg" id="pack">
+        <form class="modal" method="post" action="/warehouse/orders/@o.OrderId/pack" asp-antiforgery="true">
+            <h3>Mulai packing @o.OrderNo</h3>
+            <p>Status berubah menjadi Sedang dikemas.</p>
+            <input type="hidden" name="RowVersion" value="@o.RowVersion" />
+            <div class="bar actions"><a class="btn sec" href="/warehouse/orders/@o.OrderId">Batal</a><button class="btn" type="submit">Mulai packing</button></div>
+        </form>
+    </div>
+}
+@if (Model.CanShip)
+{
+    <div class="modalbg@(Model.TrackingError is null ? "" : " open")" id="ship">
+        <form class="modal" method="post" action="/warehouse/orders/@o.OrderId/ship" asp-antiforgery="true" novalidate>
+            <h3>Kirim order @o.OrderNo</h3>
+            <input type="hidden" name="RowVersion" value="@o.RowVersion" />
+            @* TODO(spec-07 C3/C4): prototype also asks Kurir (Simulasi A/B/C) and Tanggal kirim; not in the API contract or schema yet. *@
+            <div class="field">
+                <label for="TrackingNo">Nomor resi (SIM- lalu 6–20 huruf kapital / angka)</label>
+                <input id="TrackingNo" name="TrackingNo" value="@Model.TrackingNo" maxlength="24" autocomplete="off" spellcheck="false" required
+                       aria-invalid="@(Model.TrackingError is null ? "false" : "true")" aria-describedby="@(Model.TrackingError is null ? null : "merr")" />
+            </div>
+            <p class="err" id="merr">@Model.TrackingError</p>
+            <div class="bar actions"><a class="btn sec" href="/warehouse/orders/@o.OrderId">Batal</a><button class="btn" type="submit">Kirim</button></div>
+        </form>
+    </div>
+}
+@if (Model.CanDeliver)
+{
+    <div class="modalbg" id="deliver">
+        <form class="modal" method="post" action="/warehouse/orders/@o.OrderId/deliver" asp-antiforgery="true">
+            <h3>Tandai diterima @o.OrderNo</h3>
+            @* TODO(spec-07 C5/C6): prototype asks Tanggal terima + Nama penerima; not in the API contract or schema yet. *@
+            <p>Status Diterima bersifat final.</p>
+            <input type="hidden" name="RowVersion" value="@o.RowVersion" />
+            <div class="bar actions"><a class="btn sec" href="/warehouse/orders/@o.OrderId">Batal</a><button class="btn" type="submit">Tandai diterima</button></div>
+        </form>
+    </div>
+}

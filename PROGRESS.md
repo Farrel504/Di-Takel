@@ -66,3 +66,12 @@ Foundation F0 sudah dibuat pada workspace lokal; **gate tetap HOLD** untuk revie
 ### Sengaja belum dibangun (menunggu keputusan tim; lihat konflik C1–C18 spesifikasi 07)
 
 Format resi spesifikasi 07 (8–20 tanpa `SIM-`), kurir, tanggal kirim/terima yang diinput, nama penerima, status `CONFIRMED`, jalur cancel, kartu "selesai hari ini", kolom dealer/jumlah item di antrean, urutan antrean terlama dulu, pencarian berdasarkan resi. Ditandai `TODO(spec-07 Cx)` di kode.
+
+### Sesi T08 lanjutan: desain mengikuti prototipe tim (Prototipe DealerTrack.html)
+
+- `Web/Areas/Warehouse/Views/Shared/_WarehouseLayout.cshtml` (baru): top bar + sidebar gelap seperti prototipe, item menu aktif. Layout bersama `_Layout.cshtml` tidak dipakai di halaman gudang. **Perlu review Andry.**
+- `wwwroot/css/warehouse.css`: CSS prototipe disalin; style inline prototipe diganti class (CSP `style-src 'self'`). Dialog Kemas/Kirim/Selesai memakai `:target` tanpa JavaScript. `wwwroot/js/warehouse.js`: klik baris tabel membuka order (lokal, CSP-safe).
+- `Api/Modules/Dashboard/DashboardController.cs` (baru, endpoint bersama `GET /dashboard`): WAREHOUSE memakai `IWarehouseOrders.DashboardAsync`; role lain 501 `NOT_IMPLEMENTED` sampai Andry/Dicky menambahkan bagiannya. **Perlu review tim.**
+- Halaman baru `/warehouse/dashboard` (kartu KPI seperti prototipe; "Diterima hari ini" diganti "Diterima" total, TODO C7).
+- Font Inter/Space Grotesk: `@font-face` merujuk `wwwroot/fonts/*.woff2`, berkas belum ada (unduhan menunggu izin Farrel); sementara fallback system-ui.
+- Build 0 warning, test 15 + 83 passed (2026-12-18).

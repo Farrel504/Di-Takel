@@ -23,6 +23,9 @@ public sealed class WarehouseApi(HttpClient http)
 {
     public const string ClientName = nameof(DiTakel.Web.Clients.DiTakelApiClient);
 
+    public Task<ApiResult<Dashboard>> DashboardAsync(string bearer, CancellationToken ct) =>
+        SendAsync<Dashboard>(HttpMethod.Get, "dashboard", bearer, null, ct);
+
     public Task<ApiResult<OrderPage>> QueueAsync(string bearer, string? q, int page, CancellationToken ct) =>
         SendAsync<OrderPage>(HttpMethod.Get, Query("warehouse/queue", ("q", q), ("page", N(page)), ("pageSize", "20")), bearer, null, ct);
 

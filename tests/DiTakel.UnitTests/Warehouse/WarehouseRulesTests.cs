@@ -101,7 +101,7 @@ public sealed class WarehouseRulesTests
     {
         var text = WarehouseDisplay.Time(new DateTimeOffset(2026, 12, 18, 17, 30, 0, TimeSpan.Zero));
         Assert.Contains("19", text);       // next day in WIB
-        Assert.Contains("00:30", text);
+        Assert.Contains("00.30", text);       // id-ID time like the prototype
         Assert.EndsWith("WIB", text);
     }
 }
