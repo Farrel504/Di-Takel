@@ -36,14 +36,16 @@ public static partial class WarehouseDisplay
     private static readonly TimeSpan Wib = TimeSpan.FromHours(7);
     private static readonly CultureInfo Indonesian = CultureInfo.GetCultureInfo("id-ID");
 
+    // Labels and colours follow the team prototype (Prototipe DealerTrack.html).
+    // NOTE: docs/04 lists different labels (Siap Gudang, Dikemas, Selesai); conflict C19 in WAREHOUSE-PLAN.md.
     public static string StatusLabel(string? status) => status switch
     {
-        "SUBMITTED" => "Pesanan Masuk",
+        "SUBMITTED" => "Menunggu konfirmasi",
         "PROCESSING" => "Diproses",
-        "READY_FOR_FULFILLMENT" => "Siap Gudang",
-        "PACKING" => "Dikemas",
+        "READY_FOR_FULFILLMENT" => "Dikonfirmasi",
+        "PACKING" => "Sedang dikemas",
         "SHIPPED" => "Dikirim",
-        "DELIVERED" => "Selesai",
+        "DELIVERED" => "Diterima",
         "REJECTED" => "Ditolak",
         null => "Dibuat",
         _ => status
@@ -51,12 +53,13 @@ public static partial class WarehouseDisplay
 
     public static string StatusClass(string? status) => status switch
     {
-        "READY_FOR_FULFILLMENT" => "badge-ready",
-        "PACKING" => "badge-packing",
-        "SHIPPED" => "badge-shipped",
-        "DELIVERED" => "badge-done",
-        "REJECTED" => "badge-rejected",
-        _ => "badge-neutral"
+        "SUBMITTED" => "st-submitted",
+        "READY_FOR_FULFILLMENT" => "st-ready",
+        "PACKING" => "st-packing",
+        "SHIPPED" => "st-shipped",
+        "DELIVERED" => "st-delivered",
+        "REJECTED" => "st-rejected",
+        _ => "st-other"
     };
 
     public static string Time(DateTimeOffset value) => value.ToOffset(Wib).ToString("dd MMM yyyy, HH':'mm", Indonesian) + " WIB";
@@ -76,9 +79,9 @@ public static partial class WarehouseDisplay
 
     public static string? DoneMessage(string? done) => done switch
     {
-        "packed" => "Pesanan dipindahkan ke Dikemas.",
-        "shipped" => "Pesanan dikirim. Nomor resi tersimpan.",
-        "delivered" => "Pesanan ditandai Selesai. Status ini final.",
+        "packed" => "Order sedang dikemas.",
+        "shipped" => "Order dikirim. Nomor resi tersimpan.",
+        "delivered" => "Order selesai (diterima). Status ini final.",
         _ => null
     };
 }

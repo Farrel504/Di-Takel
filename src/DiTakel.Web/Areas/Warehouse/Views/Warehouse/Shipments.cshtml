@@ -1,24 +1,27 @@
 @model ShipmentsViewModel
 @{ ViewData["Title"] = "Status Pengiriman"; }
 @section Styles { <link rel="stylesheet" href="~/css/warehouse.css" asp-append-version="true" /> }
-<header class="page-heading">
-    <p class="eyebrow">Gudang</p>
-    <h1>Status Pengiriman</h1>
-    <p class="muted">Pesanan yang sudah dikirim. Buka pesanan berstatus <strong>Dikirim</strong> untuk menandainya selesai.</p>
-</header>
-<form method="get" action="/warehouse/shipments" class="toolbar" role="search">
-    <label for="q">Cari nomor pesanan</label>
-    <input id="q" name="q" value="@Model.Q" maxlength="100" autocomplete="off" />
-    <label for="status">Status</label>
-    <select id="status" name="status">
-        <option value="" selected="@(Model.Status is null)">Semua</option>
-        <option value="SHIPPED" selected="@(Model.Status == "SHIPPED")">Dikirim</option>
-        <option value="DELIVERED" selected="@(Model.Status == "DELIVERED")">Selesai</option>
-    </select>
-    <button class="button" type="submit">Terapkan</button>
-</form>
-<section class="panel" aria-label="Daftar pengiriman">
-    <partial name="_OrderTable" model="Model.Page" />
+<div class="wh">
+    <header class="wh-head">
+        <div>
+            <h1>Status Pengiriman</h1>
+            <p>Order dikirim dan diterima</p>
+        </div>
+    </header>
+    <form method="get" action="/warehouse/shipments" class="wh-bar" role="search">
+        <label class="wh-sr" for="q">Cari no. order</label>
+        <input id="q" name="q" type="search" placeholder="Cari no. order" value="@Model.Q" maxlength="100" autocomplete="off" />
+        @* TODO(spec-07 C12): prototype searches by resi too; the API contract searches order number only. *@
+        <label class="wh-sr" for="status">Status</label>
+        <select id="status" name="status">
+            <option value="" selected="@(Model.Status is null)">Semua status</option>
+            <option value="SHIPPED" selected="@(Model.Status == "SHIPPED")">Dikirim</option>
+            <option value="DELIVERED" selected="@(Model.Status == "DELIVERED")">Diterima</option>
+        </select>
+        <button class="wh-btn sec" type="submit">Terapkan</button>
+    </form>
+    @{ var table = (Model.Page, "Tidak ada order yang cocok."); }
+    <partial name="_OrderTable" model="table" />
     @{ var pager = (Model.Page, "/warehouse/shipments", Model.Q, Model.Status); }
     <partial name="_Pager" model="pager" />
-</section>
+</div>

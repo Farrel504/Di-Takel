@@ -1,28 +1,28 @@
-@model OrderPage
-@if (Model.Items.Count == 0)
-{
-    <p class="empty-state">Tidak ada pesanan untuk ditampilkan.</p>
-}
-else
-{
-    <div class="table-scroll">
-        <table class="data-table">
+@model (OrderPage Page, string Empty)
+<div class="wh-card wh-table wh-scroll">
+    @if (Model.Page.Items.Count == 0)
+    {
+        <p class="wh-empty">@Model.Empty</p>
+    }
+    else
+    {
+        <table class="wh-stack">
             <thead>
-                <tr><th scope="col">Nomor pesanan</th><th scope="col">Status</th><th scope="col" class="num">Total qty</th><th scope="col">Dibuat</th><th scope="col">Terakhir diubah</th><th scope="col"><span class="visually-hidden">Aksi</span></th></tr>
+                <tr><th scope="col">No. order</th><th scope="col">Dibuat</th><th scope="col" class="num">Total qty</th><th scope="col">Diperbarui</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
-                @foreach (var order in Model.Items)
+                @foreach (var order in Model.Page.Items)
                 {
                     <tr>
-                        <td class="mono">@order.OrderNo</td>
-                        <td><partial name="_StatusBadge" model="order.Status" /></td>
-                        <td class="num">@order.TotalQty</td>
-                        <td>@WarehouseDisplay.Time(order.CreatedUtc)</td>
-                        <td>@WarehouseDisplay.Time(order.UpdatedUtc)</td>
-                        <td><a class="button button-small" href="/warehouse/orders/@order.OrderId">Buka</a></td>
+                        <td data-l="No. order"><a class="wh-rowlink" href="/warehouse/orders/@order.OrderId">@order.OrderNo</a></td>
+                        <td data-l="Dibuat">@WarehouseDisplay.Time(order.CreatedUtc)</td>
+                        <td data-l="Total qty" class="num">@order.TotalQty</td>
+                        <td data-l="Diperbarui">@WarehouseDisplay.Time(order.UpdatedUtc)</td>
+                        <td data-l="Status"><partial name="_StatusBadge" model="order.Status" /></td>
                     </tr>
                 }
             </tbody>
         </table>
-    </div>
-}
+        @* TODO(spec-07 C9/C11): prototype columns Dealer, Dikonfirmasi, Item, Kurir, Resi, Dikirim, Diterima need fields OrderSummary does not have. *@
+    }
+</div>
