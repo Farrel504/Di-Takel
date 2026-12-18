@@ -58,6 +58,7 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
     public async Task<IActionResult> Detail(long id, string? done, CancellationToken ct)
     {
         if (Gate() is { } denied) return denied;
+        if (id < 1) return ErrorView(StatusCodes.Status404NotFound);
         var result = await Api.DetailAsync(Bearer(), id, ct);
         return result.Ok ? View(new OrderDetailViewModel(result.Value!, WarehouseDisplay.DoneMessage(done, result.Value!), null)) : ErrorView(result.Status);
     }
@@ -109,7 +110,7 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
         {
             (409, "STALE_VERSION" or "INVALID_TRANSITION") => await ReshowAsync(id, WarehouseDisplay.Msg("MSG-42"), null, null, ct),
             (409, "DUPLICATE_TRACKING") => await ReshowAsync(id, null, ship! with { FieldError = WarehouseDisplay.Msg("MSG-52") }, null, ct),
-            (400, _) when ship is not null && field == "shippedAt" => await ReshowAsync(id, null, ship with { FieldError = "Tanggal kirim tidak boleh di masa depan." }, null, ct),
+            (400, _) when ship is not null && field == "shippedAt" => await ReshowAsync(id, null, ship with { FieldError = "Tanggal kirim tidak boleh di masa depan atau sebelum order dibuat." }, null, ct),
             (400, _) when ship is not null => await ReshowAsync(id, null, ship with { FieldError = WarehouseDisplay.Msg("MSG-53") }, null, ct),
             (400, _) when deliver is not null && field == "deliveredAt" => await ReshowAsync(id, null, null, deliver with { FieldError = WarehouseDisplay.Msg("MSG-61") }, ct),
             (400, _) when deliver is not null => await ReshowAsync(id, null, null, deliver with { FieldError = "Nama penerima tidak valid." }, ct),

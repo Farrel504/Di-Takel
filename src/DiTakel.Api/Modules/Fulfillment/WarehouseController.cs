@@ -10,7 +10,8 @@ namespace DiTakel.Api.Modules.Fulfillment;
 /// <summary>WarehouseQueue, WarehouseShipments, WarehouseOrderDetail, WarehousePack, WarehouseShip, WarehouseDeliver (contracts/openapi.v1.json).</summary>
 [ApiController]
 [Route("api/v1/warehouse")]
-[Authorize(Policy = "Warehouse")]
+[Authorize] // authenticated; the WAREHOUSE role is checked (and refusals audited) by WarehouseRoleFilter
+[TypeFilter(typeof(WarehouseRoleFilter))]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class WarehouseController(IWarehouseOrders orders, ICurrentActor actor) : ControllerBase
 {
@@ -76,7 +77,7 @@ public sealed class WarehouseController(IWarehouseOrders orders, ICurrentActor a
         WarehouseOutcome.InvalidRecipient => BadRequest(new Problem("about:blank", "Permintaan tidak valid", 400, "INVALID_REQUEST", HttpContext.TraceIdentifier,
             new Dictionary<string, string[]> { ["recipientName"] = ["Nama penerima maksimal 100 karakter."] })),
         WarehouseOutcome.InvalidShipTime => BadRequest(new Problem("about:blank", "Permintaan tidak valid", 400, "INVALID_REQUEST", HttpContext.TraceIdentifier,
-            new Dictionary<string, string[]> { ["shippedAt"] = ["Tanggal kirim tidak boleh di masa depan."] })),
+            new Dictionary<string, string[]> { ["shippedAt"] = ["Tanggal kirim tidak boleh di masa depan atau sebelum order dibuat."] })),
         WarehouseOutcome.InvalidReceivedTime => BadRequest(new Problem("about:blank", "Permintaan tidak valid", 400, "INVALID_REQUEST", HttpContext.TraceIdentifier,
             new Dictionary<string, string[]> { ["deliveredAt"] = ["Tanggal terima harus setelah tanggal kirim dan tidak di masa depan."] })),
         _ => StatusCode(500, new Problem("about:blank", "Terjadi kesalahan", 500, "INTERNAL_ERROR", HttpContext.TraceIdentifier))

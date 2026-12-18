@@ -12,7 +12,8 @@ public sealed record CreateOrderItem(
 public sealed record OrderCreated(long OrderId, string OrderNo, string Status, int TotalQty, DateTimeOffset CreatedUtc);
 public sealed record OrderSummary(long OrderId, string OrderNo, string Status, int TotalQty, DateTimeOffset CreatedUtc, DateTimeOffset UpdatedUtc, string RowVersion);
 public sealed record OrderItem(long ProductId, string ProductCode, string ProductName, string Unit, int Qty);
-public sealed record History(string? FromStatus, string ToStatus, DateTimeOffset ChangedUtc, string? Note);
+// ChangedByRole: role label of who made the change (spec 07 UAT-13 "waktu & pelaku"; docs/03: role label, never user id/phone). Optional, needs contract review.
+public sealed record History(string? FromStatus, string ToStatus, DateTimeOffset ChangedUtc, string? Note, string? ChangedByRole = null);
 // Courier and RecipientName: T08 / spec 07 additions (optional, so existing callers keep compiling). Needs contract review.
 public sealed record Shipment(string TrackingNo, DateTimeOffset ShippedUtc, DateTimeOffset? DeliveredUtc, string? Courier = null, string? RecipientName = null);
 public sealed record Tracking(long OrderId, string OrderNo, string Status, Shipment? Shipment, IReadOnlyList<History> History);

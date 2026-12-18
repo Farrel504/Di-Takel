@@ -52,7 +52,7 @@
                 var h = history[n];
                 <li>
                     <div class="rail"><span class="dot @WarehouseDisplay.StatusClass(h.ToStatus)"></span>@if (n < history.Count - 1) { <span class="line"></span> }</div>
-                    <div class="entry"><b>@WarehouseDisplay.StatusLabel(h.ToStatus)</b><br /><span class="small mute">@WarehouseDisplay.Time(h.ChangedUtc)</span>@if (!string.IsNullOrEmpty(h.Note)) { <br /><span class="small">“@h.Note”</span> }</div>
+                    <div class="entry"><b>@WarehouseDisplay.StatusLabel(h.ToStatus)</b><br /><span class="small mute">@WarehouseDisplay.Time(h.ChangedUtc)@(h.ChangedByRole is { } who ? " · " + who : "")</span>@if (!string.IsNullOrEmpty(h.Note)) { <br /><span class="small">“@h.Note”</span> }</div>
                 </li>
             }
         </ol>

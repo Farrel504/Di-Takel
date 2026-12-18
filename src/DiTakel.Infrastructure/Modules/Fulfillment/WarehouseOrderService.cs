@@ -85,15 +85,16 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
         var normalized = TrackingNumber.Normalize(trackingNo);
         return RunAsync(orderId, rowVersion, WarehouseCommand.Ship, actor, async (order, now) =>
         {
-            if (!TrackingNumber.IsValid(normalized)) return (WarehouseOutcome.InvalidTracking, null);
-            if (!CourierRule.IsValid(courier)) return (WarehouseOutcome.InvalidCourier, null);
+            if (!TrackingNumber.IsValid(normalized)) return (WarehouseOutcome.InvalidTracking, null, null);
+            if (!CourierRule.IsValid(courier)) return (WarehouseOutcome.InvalidCourier, null, null);
             var shippedUtc = shippedAt is { } typed ? ShipmentTimeRule.ToStorage(typed) : now;
-            if (!ShipmentTimeRule.IsValidShipTime(shippedUtc, now, order.CreatedUtc)) return (WarehouseOutcome.InvalidShipTime, null);
+            if (!ShipmentTimeRule.IsValidShipTime(shippedUtc, now, order.CreatedUtc)) return (WarehouseOutcome.InvalidShipTime, null, null);
             // Early, friendly check; the unique index UX_logistics_Shipments_TrackingNo is the real guarantee.
-            if (await db.Shipments.AnyAsync(s => s.TrackingNo == normalized, ct)) return (WarehouseOutcome.DuplicateTracking, null);
+            if (await db.Shipments.AnyAsync(s => s.TrackingNo == normalized, ct)) return (WarehouseOutcome.DuplicateTracking, null, null);
             db.Shipments.Add(new DomainShipment { OrderId = order.OrderId, TrackingNo = normalized, Courier = courier, ShippedByUserId = actor.UserId,
                 ShippedUtc = shippedUtc, ShipmentRecordedUtc = now });
-            return (null, "trackingNo=" + normalized + ";courier=" + courier);
+            // BR-19: the ship history row carries courier and tracking number (visible in the order timeline).
+            return (null, "trackingNo=" + normalized + ";courier=" + courier, courier + " · resi " + normalized);
         }, ct);
     }
 
@@ -105,15 +106,15 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
         return RunAsync(orderId, rowVersion, WarehouseCommand.Deliver, actor, async (order, now) =>
         {
             var shipment = await db.Shipments.SingleOrDefaultAsync(s => s.OrderId == order.OrderId, ct);
-            if (shipment is null || shipment.DeliveredUtc is not null) return (WarehouseOutcome.InvalidTransition, null);
-            if (!recipientOk) return (WarehouseOutcome.InvalidRecipient, null);
+            if (shipment is null || shipment.DeliveredUtc is not null) return (WarehouseOutcome.InvalidTransition, null, null);
+            if (!recipientOk) return (WarehouseOutcome.InvalidRecipient, null, null);
             var receivedUtc = deliveredAt is { } typed ? ShipmentTimeRule.ToStorage(typed) : (now < shipment.ShippedUtc ? shipment.ShippedUtc : now);
-            if (!ShipmentTimeRule.IsValidReceivedTime(receivedUtc, shipment.ShippedUtc, now)) return (WarehouseOutcome.InvalidReceivedTime, null);
+            if (!ShipmentTimeRule.IsValidReceivedTime(receivedUtc, shipment.ShippedUtc, now)) return (WarehouseOutcome.InvalidReceivedTime, null, null);
             shipment.RecipientName = recipient;
             shipment.DeliveredByUserId = actor.UserId;
             shipment.DeliveredUtc = receivedUtc;
             shipment.DeliveryRecordedUtc = now;
-            return (null, "trackingNo=" + shipment.TrackingNo);
+            return (null, "trackingNo=" + shipment.TrackingNo, null);
         }, ct);
     }
 
@@ -136,7 +137,7 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
 
     /// <param name="apply">Command-specific work after scope, version and state checks pass. Returns a failure, or null plus an audit detail.</param>
     private async Task<WarehouseResult> RunAsync(long orderId, byte[] rowVersion, WarehouseCommand command, WarehouseActor actor,
-        Func<SalesOrder, DateTime, Task<(WarehouseOutcome? Failure, string? Detail)>>? apply, CancellationToken ct)
+        Func<SalesOrder, DateTime, Task<(WarehouseOutcome? Failure, string? Detail, string? Note)>>? apply, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(rowVersion);
         ArgumentNullException.ThrowIfNull(actor);
@@ -145,11 +146,11 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             var order = await InScope(db.Orders).SingleOrDefaultAsync(o => o.OrderId == orderId, ct);
-            string? detail = null;
+            string? detail = null, note = null;
             if (order is null) failure = WarehouseOutcome.NotFound;
             else if (!order.RowVersion.AsSpan().SequenceEqual(rowVersion)) failure = WarehouseOutcome.StaleVersion;
             else if (!WarehouseTransitions.IsAllowed(order.Status, command)) failure = WarehouseOutcome.InvalidTransition;
-            else if (apply is not null) (failure, detail) = await apply(order, now);
+            else if (apply is not null) (failure, detail, note) = await apply(order, now);
 
             if (failure is null && order is not null)
             {
@@ -158,7 +159,7 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
                 db.Entry(order).Property(o => o.RowVersion).OriginalValue = rowVersion;
                 order.Status = to;
                 order.UpdatedUtc = now;
-                db.OrderHistory.Add(new OrderHistory { OrderId = order.OrderId, FromStatus = from, ToStatus = to, ChangedByUserId = actor.UserId, ChangedUtc = now });
+                db.OrderHistory.Add(new OrderHistory { OrderId = order.OrderId, FromStatus = from, ToStatus = to, ChangedByUserId = actor.UserId, ChangedUtc = now, Note = note });
                 db.AuditEvents.Add(Audit(actor, WarehouseTransitions.AuditCode(command), orderId, "SUCCESS", now, detail));
                 try
                 {
@@ -178,6 +179,21 @@ public sealed partial class WarehouseOrderService(DiTakelDbContext db, ITracking
             return WarehouseResult.Fail(outcome);
         }
         return new WarehouseResult(WarehouseOutcome.Ok, await DetailAsync(orderId, ct));
+    }
+
+    public async Task AuditAccessDeniedAsync(WarehouseActor actor, string operation, string? resourceId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        db.ChangeTracker.Clear();
+        db.AuditEvents.Add(new AuditEvent
+        {
+            ActorUserId = actor.UserId, EventCode = "WAREHOUSE_ACCESS_DENIED", ResourceType = "Order", ResourceId = resourceId, Outcome = "DENIED",
+            CorrelationId = actor.CorrelationId.Length > 64 ? actor.CorrelationId[..64] : actor.CorrelationId, CreatedUtc = Now(),
+            Detail = operation.Length > 100 ? operation[..100] : operation
+        });
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException ex) { LogDeniedAuditFailed(logger, ex.GetType().Name); }
+        finally { db.ChangeTracker.Clear(); }
     }
 
     /// <summary>Denied or failed attempts are audited after rollback (SEC-17, spec BR-15). An audit failure never turns a denial into success.</summary>

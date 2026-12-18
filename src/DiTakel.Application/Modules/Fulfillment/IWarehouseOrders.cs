@@ -24,6 +24,9 @@ public interface IWarehouseOrders
     Task<WarehouseResult> ShipAsync(long orderId, byte[] rowVersion, string trackingNo, string? courier, DateTimeOffset? shippedAt, WarehouseActor actor, CancellationToken ct);
     Task<WarehouseResult> DeliverAsync(long orderId, byte[] rowVersion, string? recipientName, DateTimeOffset? deliveredAt, WarehouseActor actor, CancellationToken ct);
 
+    /// <summary>Records a refused attempt by a non-warehouse role to use a warehouse operation (spec 07 BR-15, checklist 4.2; SEC-17).</summary>
+    Task AuditAccessDeniedAsync(WarehouseActor actor, string operation, string? resourceId, CancellationToken ct);
+
     /// <summary>Warehouse part of T09: counts per warehouse status and 10 most recent orders, same scope as the lists.
     /// Served by the shared GET /dashboard for the WAREHOUSE role.</summary>
     Task<Dashboard> DashboardAsync(CancellationToken ct);
