@@ -83,3 +83,15 @@ Format resi spesifikasi 07 (8–20 tanpa `SIM-`), kurir, tanggal kirim/terima ya
 | Uji manual pada preview gudang (Web asli + API palsu): CSRF, overposting, double submit, resi, XSS, input gaya SQLi, id tidak dikenal, bypass role | 34 pass, 0 fail | API palsu: policy role API dan SQL tidak teruji. Bukti di `workshop/security-evidence` milik Farrel (di luar repo) |
 | `dotnet test` | ContractTests 15 passed; UnitTests 91 passed | + JSON ketat menolak field tambahan; pencarian dikirim sebagai parameter SQL (`ToQueryString`, tanpa koneksi) |
 | `dotnet build -p:AnalysisLevel=latest-all` (SAST bawaan .NET) | awal 187 warning, rescan 174; tidak ada aturan keamanan (CA2100/CA3xxx/CA5xxx) | CA1062/CA1307 di kode gudang diperbaiki; CA2007/CA1515 tidak berlaku. Semgrep/CodeQL/Gitleaks belum dijalankan (T11) |
+
+### Uji dengan SQL Server lokal sekali pakai (disetujui Farrel, 2026-12-18)
+
+DB: LocalDB `(localdb)\MSSQLLocalDB`, database `DiTakel_Training` milik laptop Farrel; login runtime `ditakel_runtime` (bukan dbo). Secret hanya di env var lokal, tidak di git.
+
+| Command | Exit / hasil | Bukti dan batas |
+|---|---|---|
+| `sqlcmd -b -I -i database/001..006` | 0; 004 = READY (11 tabel, 6 akun, 6 produk) | Tanpa `-I`, 002 gagal (`QUOTED_IDENTIFIER`); skrip tim tidak diubah. 006 masih draft untuk DBA. Order uji dimasukkan lewat fixture lokal (T07 belum ada) |
+| API asli + `api_checks.py` (di luar repo) | 44 passed, 0 failed | Role 403/401, scope 404, alur pack→ship→deliver, history/audit, rowversion 409, resi duplikat 409, 4 pack paralel → satu sukses, rollback saat insert audit ditolak, deliver gagal tanpa grant 006 |
+| Uji izin login runtime | UPDATE/DELETE history & audit ditolak; ubah TrackingNo ditolak; DROP ditolak | Least privilege sesuai 005 + 006 |
+| **BUG T03 (Dicky)** | `POST /auth/otp/request` dan `/otp/verify` → 500 | `InvalidOperationException`: atribut validasi `[property: ...]` pada record `OtpRequest`/`OtpVerify`. Perbaikan: hapus target `property:`. Sudah diuji lokal lalu di-revert; tidak di-commit. `CreateOrder` (Andry) memakai pola yang sama |
+| Web + API di browser | NOT RUN | Sertifikat dev belum dipercaya di laptop; butuh `dotnet dev-certs https --trust` oleh pemilik laptop |
