@@ -20,10 +20,13 @@ public sealed record OrderDetail(long OrderId, string OrderNo, string Status, in
     string RowVersion, string DealerCode, string DealerName, string ShippingAddress, IReadOnlyList<OrderItem> Items, Tracking? Tracking);
 public sealed record Command([Required, RegularExpression("^[A-Za-z0-9+/]{11}=$")] string RowVersion);
 public sealed record Reject([Required, RegularExpression("^[A-Za-z0-9+/]{11}=$")] string RowVersion, [Required, MinLength(5), MaxLength(300)] string Reason);
-public sealed record Ship([Required, RegularExpression("^[A-Za-z0-9+/]{11}=$")] string RowVersion, [Required, RegularExpression("^SIM-[A-Z0-9]{6,20}$")] string TrackingNo,
-    [MaxLength(40)] string? Courier = null); // Courier: T08 / spec 07 BR-16, required by the API (allowlist). Needs contract review.
+public sealed record Ship([Required, RegularExpression("^[A-Za-z0-9+/]{11}=$")] string RowVersion, [Required, RegularExpression("^[A-Z0-9]{8,20}$")] string TrackingNo,
+    [MaxLength(40)] string? Courier = null, DateTimeOffset? ShippedAt = null);
+// T08 / spec 07 (2.3, BR-16): tracking 8-20 uppercase letters/digits; Courier required by the API (allowlist); ShippedAt = typed ship time,
+// not in the future, null means now. Optional params keep existing callers compiling. Needs contract review.
 public sealed record StatusCount(string Status, int Count);
-public sealed record Dashboard(string Role, IReadOnlyList<StatusCount> Counts, IReadOnlyList<OrderSummary> RecentOrders);
+// DeliveredToday: T08 / spec 07 2.1 "diterima hari ini" (WIB calendar day); null for roles that do not use it. Needs contract review.
+public sealed record Dashboard(string Role, IReadOnlyList<StatusCount> Counts, IReadOnlyList<OrderSummary> RecentOrders, int? DeliveredToday = null);
 public sealed record ProductPage(IReadOnlyList<Product> Items, int Page, int PageSize, long TotalCount);
 public sealed record OrderPage(IReadOnlyList<OrderSummary> Items, int Page, int PageSize, long TotalCount);
 

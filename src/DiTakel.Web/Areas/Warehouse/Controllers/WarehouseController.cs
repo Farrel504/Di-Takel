@@ -29,27 +29,29 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
         if (Gate() is { } denied) return denied;
         var dashboard = await Api.DashboardAsync(Bearer(), ct);
         if (!dashboard.Ok) return ErrorView(dashboard.Status);
-        var queue = await Api.QueueAsync(Bearer(), null, 1, ct);
+        var queue = await Api.QueueAsync(Bearer(), null, null, 1, ct);
         if (!queue.Ok) return ErrorView(queue.Status);
         var next = queue.Value! with { Items = queue.Value!.Items.Take(5).ToList() };
         return View(new DashboardViewModel(dashboard.Value!, next));
     }
 
     [HttpGet("queue")]
-    public async Task<IActionResult> Queue(string? q, int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Queue(string? q, string? status, int page = 1, CancellationToken ct = default)
     {
         if (Gate() is { } denied) return denied;
-        var result = await Api.QueueAsync(Bearer(), Clean(q), Math.Clamp(page, 1, 10000), ct);
-        return result.Ok ? View(new QueueViewModel(result.Value!, Clean(q))) : ErrorView(result.Status);
+        var filter = status is "READY_FOR_FULFILLMENT" or "PACKING" ? status : null;
+        var result = await Api.QueueAsync(Bearer(), Clean(q), filter, Math.Clamp(page, 1, 10000), ct);
+        return result.Ok ? View(new QueueViewModel(result.Value!, Clean(q), filter)) : ErrorView(result.Status);
     }
 
     [HttpGet("shipments")]
     public async Task<IActionResult> Shipments(string? q, string? status, int page = 1, CancellationToken ct = default)
     {
         if (Gate() is { } denied) return denied;
-        var filter = status is "SHIPPED" or "DELIVERED" ? status : null;
-        var result = await Api.ShipmentsAsync(Bearer(), Clean(q), filter, Math.Clamp(page, 1, 10000), ct);
-        return result.Ok ? View(new ShipmentsViewModel(result.Value!, Clean(q), filter)) : ErrorView(result.Status);
+        // Default view = the active list (SHIPPED); delivered orders leave it (spec 07 2.4). "ALL" shows both.
+        var view = status is "SHIPPED" or "DELIVERED" or "ALL" ? status : "SHIPPED";
+        var result = await Api.ShipmentsAsync(Bearer(), Clean(q), view == "ALL" ? null : view, Math.Clamp(page, 1, 10000), ct);
+        return result.Ok ? View(new ShipmentsViewModel(result.Value!, Clean(q), view)) : ErrorView(result.Status);
     }
 
     [HttpGet("orders/{id:long}")]
@@ -57,7 +59,7 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
     {
         if (Gate() is { } denied) return denied;
         var result = await Api.DetailAsync(Bearer(), id, ct);
-        return result.Ok ? View(new OrderDetailViewModel(result.Value!, WarehouseDisplay.DoneMessage(done), null)) : ErrorView(result.Status);
+        return result.Ok ? View(new OrderDetailViewModel(result.Value!, WarehouseDisplay.DoneMessage(done, result.Value!), null)) : ErrorView(result.Status);
     }
 
     [HttpPost("orders/{id:long}/pack")]
@@ -75,12 +77,12 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
         if (Gate() is { } denied) return denied;
         if (form is null) return ErrorView(StatusCodes.Status400BadRequest);
         var tracking = WarehouseDisplay.NormalizeTracking(form.TrackingNo);
-        var input = new ShipInput(tracking, form.Courier, null);
-        if (!WarehouseDisplay.IsValidTracking(tracking))
-            return await ReshowAsync(id, null, input with { FieldError = "Format nomor resi: SIM- diikuti 6–20 huruf kapital atau angka, misalnya SIM-DEMO001." }, null, ct);
-        if (form.Courier is null || !WarehouseCouriers.All.Contains(form.Courier, StringComparer.Ordinal))
-            return await ReshowAsync(id, null, input with { FieldError = "Kurir wajib dipilih." }, null, ct);
-        var result = await Api.ShipAsync(Bearer(), id, new Ship(form.RowVersion ?? "", tracking, form.Courier), ct);
+        var input = new ShipInput(tracking, form.Courier, form.ShippedAt, null);
+        if (!WarehouseDisplay.IsValidTracking(tracking) || form.Courier is null || !WarehouseCouriers.All.Contains(form.Courier, StringComparer.Ordinal))
+            return await ReshowAsync(id, null, input with { FieldError = WarehouseDisplay.Msg("MSG-53") }, null, ct);
+        if (!WarehouseDisplay.TryParseWib(form.ShippedAt, out var shippedAt) || shippedAt > DateTimeOffset.UtcNow.AddMinutes(1))
+            return await ReshowAsync(id, null, input with { FieldError = "Tanggal kirim wajib diisi dan tidak boleh di masa depan." }, null, ct);
+        var result = await Api.ShipAsync(Bearer(), id, new Ship(form.RowVersion ?? "", tracking, form.Courier, shippedAt), ct);
         return await AfterCommandAsync(id, result, "shipped", input, null, ct);
     }
 
@@ -90,22 +92,26 @@ public sealed class WarehouseController(IHttpClientFactory httpClientFactory) : 
         if (Gate() is { } denied) return denied;
         if (form is null) return ErrorView(StatusCodes.Status400BadRequest);
         var recipient = string.IsNullOrWhiteSpace(form.RecipientName) ? null : form.RecipientName.Trim();
-        var input = new DeliverInput(recipient, null);
+        var input = new DeliverInput(recipient, form.DeliveredAt, null);
         if (recipient is { Length: > 100 })
             return await ReshowAsync(id, null, null, input with { FieldError = "Nama penerima maksimal 100 karakter." }, ct);
-        var result = await Api.DeliverAsync(Bearer(), id, new DeliverBody(form.RowVersion ?? "", recipient), ct);
+        if (!WarehouseDisplay.TryParseWib(form.DeliveredAt, out var deliveredAt) || deliveredAt > DateTimeOffset.UtcNow.AddMinutes(1))
+            return await ReshowAsync(id, null, null, input with { FieldError = WarehouseDisplay.Msg("MSG-61") }, ct);
+        var result = await Api.DeliverAsync(Bearer(), id, new DeliverBody(form.RowVersion ?? "", recipient, deliveredAt), ct);
         return await AfterCommandAsync(id, result, "delivered", null, input, ct);
     }
 
     private async Task<IActionResult> AfterCommandAsync(long id, ApiResult<OrderDetail> result, string done, ShipInput? ship, DeliverInput? deliver, CancellationToken ct)
     {
         if (result.Ok) return SeeOther($"/warehouse/orders/{id}?done={done}");
+        var field = result.Problem?.Errors?.Keys.FirstOrDefault();
         return (result.Status, result.Code) switch
         {
-            (409, "STALE_VERSION") => await ReshowAsync(id, "Pesanan ini baru saja diubah oleh petugas lain. Data di bawah sudah dimuat ulang; periksa lalu ulangi bila masih perlu.", null, null, ct),
-            (409, "INVALID_TRANSITION") => await ReshowAsync(id, "Status pesanan sudah berubah sehingga aksi ini tidak berlaku lagi. Data sudah dimuat ulang.", null, null, ct),
-            (409, "DUPLICATE_TRACKING") => await ReshowAsync(id, null, ship! with { FieldError = "Nomor resi sudah digunakan pesanan lain. Gunakan nomor lain." }, null, ct),
-            (400, _) when ship is not null => await ReshowAsync(id, null, ship with { FieldError = "Nomor resi atau kurir tidak valid." }, null, ct),
+            (409, "STALE_VERSION" or "INVALID_TRANSITION") => await ReshowAsync(id, WarehouseDisplay.Msg("MSG-42"), null, null, ct),
+            (409, "DUPLICATE_TRACKING") => await ReshowAsync(id, null, ship! with { FieldError = WarehouseDisplay.Msg("MSG-52") }, null, ct),
+            (400, _) when ship is not null && field == "shippedAt" => await ReshowAsync(id, null, ship with { FieldError = "Tanggal kirim tidak boleh di masa depan." }, null, ct),
+            (400, _) when ship is not null => await ReshowAsync(id, null, ship with { FieldError = WarehouseDisplay.Msg("MSG-53") }, null, ct),
+            (400, _) when deliver is not null && field == "deliveredAt" => await ReshowAsync(id, null, null, deliver with { FieldError = WarehouseDisplay.Msg("MSG-61") }, ct),
             (400, _) when deliver is not null => await ReshowAsync(id, null, null, deliver with { FieldError = "Nama penerima tidak valid." }, ct),
             (400, _) => await ReshowAsync(id, "Permintaan tidak valid. Muat ulang halaman lalu coba lagi.", null, null, ct),
             _ => ErrorView(result.Status)

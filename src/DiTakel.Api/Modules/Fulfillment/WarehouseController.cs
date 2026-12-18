@@ -15,10 +15,11 @@ namespace DiTakel.Api.Modules.Fulfillment;
 public sealed class WarehouseController(IWarehouseOrders orders, ICurrentActor actor) : ControllerBase
 {
     [HttpGet("queue")]
-    public async Task<IActionResult> Queue([FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    public async Task<IActionResult> Queue([FromQuery] string? q, [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
     {
-        if (!ValidPaging(q, page, pageSize)) return Problem400();
-        return Ok(await orders.QueueAsync(q, page, pageSize, ct));
+        if (!ValidPaging(q, page, pageSize) || !WireStatus.TryParseQueueFilter(status, out var filter)) return Problem400();
+        return Ok(await orders.QueueAsync(q, page, pageSize, filter, ct));
     }
 
     [HttpGet("shipments")]
@@ -48,14 +49,14 @@ public sealed class WarehouseController(IWarehouseOrders orders, ICurrentActor a
     public async Task<IActionResult> Ship(long id, [FromBody] Ship body, CancellationToken ct)
     {
         if (body is null || id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
-        return ToResponse(await orders.ShipAsync(id, version, body.TrackingNo, body.Courier, CurrentWarehouseActor(), ct));
+        return ToResponse(await orders.ShipAsync(id, version, body.TrackingNo, body.Courier, body.ShippedAt, CurrentWarehouseActor(), ct));
     }
 
     [HttpPost("orders/{id:long}/deliver")]
     public async Task<IActionResult> Deliver(long id, [FromBody] Deliver body, CancellationToken ct)
     {
         if (body is null || id < 1 || !RowVersionCodec.TryDecode(body.RowVersion, out var version)) return Problem400();
-        return ToResponse(await orders.DeliverAsync(id, version, body.RecipientName, CurrentWarehouseActor(), ct));
+        return ToResponse(await orders.DeliverAsync(id, version, body.RecipientName, body.DeliveredAt, CurrentWarehouseActor(), ct));
     }
 
     private WarehouseActor CurrentWarehouseActor() => new(actor.UserId, HttpContext.TraceIdentifier);
@@ -74,6 +75,10 @@ public sealed class WarehouseController(IWarehouseOrders orders, ICurrentActor a
             new Dictionary<string, string[]> { ["courier"] = ["Kurir wajib dipilih."] })),
         WarehouseOutcome.InvalidRecipient => BadRequest(new Problem("about:blank", "Permintaan tidak valid", 400, "INVALID_REQUEST", HttpContext.TraceIdentifier,
             new Dictionary<string, string[]> { ["recipientName"] = ["Nama penerima maksimal 100 karakter."] })),
+        WarehouseOutcome.InvalidShipTime => BadRequest(new Problem("about:blank", "Permintaan tidak valid", 400, "INVALID_REQUEST", HttpContext.TraceIdentifier,
+            new Dictionary<string, string[]> { ["shippedAt"] = ["Tanggal kirim tidak boleh di masa depan."] })),
+        WarehouseOutcome.InvalidReceivedTime => BadRequest(new Problem("about:blank", "Permintaan tidak valid", 400, "INVALID_REQUEST", HttpContext.TraceIdentifier,
+            new Dictionary<string, string[]> { ["deliveredAt"] = ["Tanggal terima harus setelah tanggal kirim dan tidak di masa depan."] })),
         _ => StatusCode(500, new Problem("about:blank", "Terjadi kesalahan", 500, "INTERNAL_ERROR", HttpContext.TraceIdentifier))
     };
 

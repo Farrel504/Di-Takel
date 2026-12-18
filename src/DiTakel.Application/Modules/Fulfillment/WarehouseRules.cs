@@ -45,11 +45,7 @@ public static class WarehouseTransitions
     };
 }
 
-/// <summary>Tracking number rules from the repo contract: trim, upper-case ASCII, ^SIM-[A-Z0-9]{6,20}$.</summary>
-/// <remarks>
-/// TODO(spec-07 C2): Farrel's module spec wants 8–20 [A-Z0-9] without the "SIM-" prefix (e.g. SIM2026000123).
-/// The repo contract (Ship DTO, OpenAPI, BRD 04) is kept until the team decides.
-/// </remarks>
+/// <summary>Tracking number rules from spec 07 (2.3, BR-16): trim, upper-case ASCII, 8-20 letters/digits, unique.</summary>
 public static partial class TrackingNumber
 {
     public const int MaxLength = 24;
@@ -64,7 +60,7 @@ public static partial class TrackingNumber
 
     public static bool IsValid(string? normalized) => normalized is not null && Pattern().IsMatch(normalized);
 
-    [GeneratedRegex("^SIM-[A-Z0-9]{6,20}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    [GeneratedRegex("^[A-Z0-9]{8,20}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
     private static partial Regex Pattern();
 }
 
@@ -83,6 +79,40 @@ public static class RecipientRule
     {
         normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         return normalized is null || (normalized.Length <= MaxLength && !normalized.Any(char.IsControl));
+    }
+}
+
+/// <summary>Typed ship / received times (spec 07 2.3, 2.4, MSG-61). One minute of tolerance for clock skew.</summary>
+public static class ShipmentTimeRule
+{
+    public static readonly TimeSpan Tolerance = TimeSpan.FromMinutes(1);
+
+    /// <summary>Ship time: not in the future and not before the order existed.</summary>
+    public static bool IsValidShipTime(DateTime shippedUtc, DateTime nowUtc, DateTime orderCreatedUtc) =>
+        shippedUtc <= nowUtc + Tolerance && shippedUtc >= orderCreatedUtc;
+
+    /// <summary>Received time: on or after the ship time and not in the future.</summary>
+    public static bool IsValidReceivedTime(DateTime receivedUtc, DateTime shippedUtc, DateTime nowUtc) =>
+        receivedUtc >= shippedUtc && receivedUtc <= nowUtc + Tolerance;
+
+    /// <summary>datetime2(3): keep millisecond precision.</summary>
+    public static DateTime ToStorage(DateTimeOffset value)
+    {
+        var utc = value.UtcDateTime;
+        return new DateTime(utc.Ticks - utc.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
+    }
+}
+
+/// <summary>WIB calendar day (UTC+7, no DST) as a UTC range, for "diterima hari ini".</summary>
+public static class WibDay
+{
+    private static readonly TimeSpan Offset = TimeSpan.FromHours(7);
+
+    public static (DateTime FromUtc, DateTime ToUtc) Of(DateTime nowUtc)
+    {
+        var startWib = (nowUtc + Offset).Date;
+        var fromUtc = DateTime.SpecifyKind(startWib - Offset, DateTimeKind.Utc);
+        return (fromUtc, fromUtc.AddDays(1));
     }
 }
 
@@ -115,6 +145,14 @@ public static class WireStatus
         OrderStatus.Rejected => "REJECTED",
         _ => throw new ArgumentOutOfRangeException(nameof(status))
     };
+
+    public static bool TryParseQueueFilter(string? value, out OrderStatus? status)
+    {
+        status = null;
+        if (string.IsNullOrEmpty(value)) return true;
+        status = value switch { "READY_FOR_FULFILLMENT" => OrderStatus.ReadyForFulfillment, "PACKING" => OrderStatus.Packing, _ => null };
+        return status is not null;
+    }
 
     public static bool TryParseShipmentFilter(string? value, out OrderStatus? status)
     {

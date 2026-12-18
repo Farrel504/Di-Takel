@@ -70,6 +70,10 @@ namespace DiTakel.Domain.Modules.Logistics
         public string? Courier { get; set; }
         /// <summary>T08 / spec 07 FR-13.2: optional fictional recipient name, max 100. Column added by SQL 007 (DBA review).</summary>
         public string? RecipientName { get; set; }
+        /// <summary>System time the ship step was saved (SQL 008). ShippedUtc holds the typed ship time.</summary>
+        public DateTime? ShipmentRecordedUtc { get; set; }
+        /// <summary>System time the delivery step was saved (SQL 008). DeliveredUtc holds the typed received time.</summary>
+        public DateTime? DeliveryRecordedUtc { get; set; }
     }
 }
 

@@ -1,4 +1,4 @@
-@model (OrderPage Page, string BasePath, string? Q, string? Status)
+@model (WarehouseOrderPage Page, string BasePath, string? Q, string? Status)
 @{
     var totalPages = (int)Math.Max(1, (Model.Page.TotalCount + Model.Page.PageSize - 1) / Model.Page.PageSize);
     string Link(int page)

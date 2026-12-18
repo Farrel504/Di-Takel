@@ -95,3 +95,13 @@ DB: LocalDB `(localdb)\MSSQLLocalDB`, database `DiTakel_Training` milik laptop F
 | Uji izin login runtime | UPDATE/DELETE history & audit ditolak; ubah TrackingNo ditolak; DROP ditolak | Least privilege sesuai 005 + 006 |
 | **BUG T03 (Dicky)** | `POST /auth/otp/request` dan `/otp/verify` → 500 | `InvalidOperationException`: atribut validasi `[property: ...]` pada record `OtpRequest`/`OtpVerify`. Perbaikan: hapus target `property:`. Sudah diuji lokal lalu di-revert; tidak di-commit. `CreateOrder` (Andry) memakai pola yang sama |
 | Web + API di browser | NOT RUN | Sertifikat dev belum dipercaya di laptop; butuh `dotnet dev-certs https --trust` oleh pemilik laptop |
+
+### Spesifikasi modul 07 dipenuhi (Farrel, 2026-12-18)
+
+Atas arahan Farrel, dokumen 07 menjadi acuan modul gudang bila berbeda dari repo. Dibangun: resi 8–20 huruf kapital/angka; tanggal kirim & terima diinput (tidak di masa depan; terima ≥ kirim) dengan waktu pencatatan + pelaku tetap dicatat sistem (`database/008` draft); kurir wajib + nama penerima (`007`); kolom antrean/pengiriman sesuai 2.2/2.4; filter status di antrean; kartu "Diterima hari ini"; daftar aktif = SHIPPED; pesan MSG-42/50–53/60/61.
+
+| Command | Hasil | Batas |
+|---|---|---|
+| `dotnet test` | ContractTests 15, UnitTests 120 passed | |
+| FT-F-01..12 via API asli + LocalDB (001–008) | **12/12 Pass** | Tampilan pesan MSG di Web diuji unit test, belum lewat browser (sertifikat dev belum dipercaya). Login T03 rusak, sesi uji dibuat langsung di DB |
+| Belum di modul ini | "Catatan" order dealer | Tidak ada kolom di `sales.Orders`; milik modul buat order dealer (Andry, T06) |

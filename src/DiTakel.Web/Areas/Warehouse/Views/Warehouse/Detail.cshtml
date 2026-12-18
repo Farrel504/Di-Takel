@@ -5,6 +5,7 @@
     ViewData["Title"] = "Order " + o.OrderNo;
         var shipment = o.Tracking?.Shipment;
     var history = o.Tracking?.History ?? [];
+    var nowInput = WarehouseDisplay.ToWibInput(DateTimeOffset.UtcNow);
 }
 <div><a class="btn sec sm" href="@(inQueue ? "/warehouse/queue" : "/warehouse/shipments")">← Kembali</a></div>
 <div class="head">
@@ -40,7 +41,7 @@
             </table>
         </div>
 
-        <div class="card"><b>Alamat kirim</b><p class="tight-b">@o.ShippingAddress</p><b>Catatan</b><p class="tight"><span class="mute">—</span></p></div>
+        <div class="card"><b>Alamat kirim</b><p class="tight-b">@o.ShippingAddress</p><b>Catatan</b><p class="tight"><span class="mute">—</span></p></div>@* Dealer order notes: no column in sales.Orders; belongs to the dealer create-order module (Andry, T06). *@
     </div>
 
     <div class="card">
@@ -88,11 +89,14 @@
                 </select>
             </div>
             <div class="field">
-                <label for="TrackingNo">Nomor resi (SIM- lalu 6–20 huruf kapital / angka)</label>
+                <label for="TrackingNo">Nomor resi (8–20 huruf kapital / angka)</label>
                 <input id="TrackingNo" name="TrackingNo" value="@sh?.TrackingNo" maxlength="24" autocomplete="off" spellcheck="false" required
                        aria-invalid="@(sh?.FieldError is null ? "false" : "true")" aria-describedby="@(sh?.FieldError is null ? null : "merr")" />
             </div>
-            @* Tanggal kirim diisi otomatis oleh server (keputusan tim C4 masih terbuka). *@
+            <div class="field">
+                <label for="ShippedAt">Tanggal kirim</label>
+                <input id="ShippedAt" name="ShippedAt" type="datetime-local" value="@(sh?.ShippedAt ?? nowInput)" max="@nowInput" required />
+            </div>
             <p class="err" id="merr">@sh?.FieldError</p>
             <div class="bar actions"><a class="btn sec" href="/warehouse/orders/@o.OrderId">Batal</a><button class="btn" type="submit">Kirim</button></div>
         </form>
@@ -110,7 +114,11 @@
                 <input id="RecipientName" name="RecipientName" value="@dv?.RecipientName" maxlength="100" autocomplete="off"
                        aria-invalid="@(dv?.FieldError is null ? "false" : "true")" aria-describedby="@(dv?.FieldError is null ? null : "derr")" />
             </div>
-            @* Tanggal terima diisi otomatis oleh server (keputusan tim C5 masih terbuka). *@
+            <div class="field">
+                <label for="DeliveredAt">Tanggal terima</label>
+                <input id="DeliveredAt" name="DeliveredAt" type="datetime-local" value="@(dv?.DeliveredAt ?? nowInput)" max="@nowInput"
+                       min="@(shipment is null ? null : WarehouseDisplay.ToWibInput(shipment.ShippedUtc))" required />
+            </div>
             <p class="err" id="derr">@dv?.FieldError</p>
             <p class="small mute">Status Diterima bersifat final.</p>
             <div class="bar actions"><a class="btn sec" href="/warehouse/orders/@o.OrderId">Batal</a><button class="btn" type="submit">Tandai diterima</button></div>
